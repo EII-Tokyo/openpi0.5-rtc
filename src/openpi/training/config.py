@@ -847,14 +847,8 @@ _CONFIGS.append(
         data=dataclasses.replace(
             _rinse_april_base.data,
             repo_ids=_rinse_april_extended_repos,
-            # Keep new-mixture normalization assets separate from the 30-repo run.
-            transform_pipeline=dataclasses.replace(
-                _rinse_april_base.data.transform_pipeline,
-                assets=_transforms.AssetsConfig(
-                    assets_dir="assets/eii_with_rinse_cam4_fullft_from_april_original_38repo",
-                    asset_id="aloha",
-                ),
-            ),
+            # Intentionally inherit the 30-repo transform pipeline and its aloha
+            # normalization assets; these are reused, not recomputed for 38 repos.
         ),
     )
 )
