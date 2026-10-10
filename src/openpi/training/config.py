@@ -834,7 +834,7 @@ assert len(set(_rinse_april_new_repos)) == 8
 assert set(_rinse_april_repos).isdisjoint(_rinse_april_new_repos)
 _rinse_april_extended_repos = [*_rinse_april_repos, *_rinse_april_new_repos]
 assert len(set(_rinse_april_extended_repos)) == 38 and len(_rinse_april_extended_repos) == 52
-# Clone the base template so all model/optimizer/training settings stay identical.
+# Reuse the base model/optimizer; set this 38-repo run's duration and save cadence explicitly.
 _rinse_april_base = next(
     cfg for cfg in _CONFIGS
     if cfg.name == "eii_data_system_with_rinse_cam4_fullft_h200_from_april_original_30repo"
@@ -843,6 +843,8 @@ _CONFIGS.append(
     dataclasses.replace(
         _rinse_april_base,
         name="eii_with_rinse_cam4_fullft_from_april_original_38repo",
+        num_train_steps=25_000,
+        save_interval=5_000,
         exp_name="rinse_cam4_april_38repo_52entries_448_bs64_ga4_scan_nw96_fsdp4_fd65536",
         data=dataclasses.replace(
             _rinse_april_base.data,
