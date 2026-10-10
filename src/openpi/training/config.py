@@ -850,12 +850,16 @@ _CONFIGS.append(
         batch_size=32,
         gradient_accumulation_steps=8,
         num_workers=16,
-        exp_name="rinse_cam4_april_38repo_52entries_448_bs32_ga8_scan_nw16_fsdp4_fd65536",
+        model=dataclasses.replace(_rinse_april_base.model, image_resolution=(224, 224)),
+        exp_name="rinse_cam4_april_38repo_52entries_224_bs32_ga8_scan_nw16_fsdp4_fd65536",
         data=dataclasses.replace(
             _rinse_april_base.data,
             repo_ids=_rinse_april_extended_repos,
-            # Intentionally inherit the 30-repo transform pipeline and its aloha
-            # normalization assets; these are reused, not recomputed for 38 repos.
+            transform_pipeline=dataclasses.replace(
+                _rinse_april_base.data.transform_pipeline,
+                image_resolution=(224, 224),
+            ),
+            # Reuse the 30-repo state/action normalization assets unchanged.
         ),
     )
 )
