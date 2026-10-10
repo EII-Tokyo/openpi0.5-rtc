@@ -845,21 +845,12 @@ _CONFIGS.append(
         name="eii_with_rinse_cam4_fullft_from_april_original_38repo",
         num_train_steps=25_000,
         save_interval=5_000,
-        # Reduce per-microbatch activation memory on the four-GPU instance.
-        # Effective batch remains 32 * 8 = 256 samples per optimizer update.
-        batch_size=32,
-        gradient_accumulation_steps=8,
-        num_workers=16,
-        model=dataclasses.replace(_rinse_april_base.model, image_resolution=(224, 224)),
-        exp_name="rinse_cam4_april_38repo_52entries_224_bs32_ga8_scan_nw16_fsdp4_fd65536",
+        exp_name="rinse_cam4_april_38repo_52entries_448_bs64_ga4_scan_nw96_fsdp4_fd65536",
         data=dataclasses.replace(
             _rinse_april_base.data,
             repo_ids=_rinse_april_extended_repos,
-            transform_pipeline=dataclasses.replace(
-                _rinse_april_base.data.transform_pipeline,
-                image_resolution=(224, 224),
-            ),
-            # Reuse the 30-repo state/action normalization assets unchanged.
+            # Intentionally inherit the 30-repo transform pipeline and its aloha
+            # normalization assets; these are reused, not recomputed for 38 repos.
         ),
     )
 )
