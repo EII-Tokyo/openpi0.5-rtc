@@ -845,7 +845,11 @@ _CONFIGS.append(
         name="eii_with_rinse_cam4_fullft_from_april_original_38repo",
         num_train_steps=25_000,
         save_interval=5_000,
-        exp_name="rinse_cam4_april_38repo_52entries_448_bs64_ga4_scan_nw96_fsdp4_fd65536",
+        # Eight-device FSDP; preserve 256 samples per optimizer update.
+        batch_size=128,
+        gradient_accumulation_steps=2,
+        fsdp_devices=8,
+        exp_name="rinse_cam4_april_38repo_52entries_448_bs128_ga2_scan_nw96_fsdp8_fd65536",
         data=dataclasses.replace(
             _rinse_april_base.data,
             repo_ids=_rinse_april_extended_repos,
