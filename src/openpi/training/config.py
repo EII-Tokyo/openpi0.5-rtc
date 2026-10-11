@@ -847,15 +847,19 @@ _CONFIGS.append(
         save_interval=2_000,
         keep_period=2_000,
         # Eight-device FSDP; preserve 256 samples per optimizer update.
-        batch_size=128,
-        gradient_accumulation_steps=2,
+        batch_size=256,
+        gradient_accumulation_steps=1,
         fsdp_devices=8,
-        exp_name="rinse_cam4_april_38repo_52entries_448_bs128_ga2_scan_nw96_fsdp8_fd65536",
+        model=dataclasses.replace(_rinse_april_base.model, image_resolution=(224, 224)),
+        exp_name="rinse_cam4_april_38repo_52entries_224_bs256_ga1_scan_nw96_fsdp8_fd65536",
         data=dataclasses.replace(
             _rinse_april_base.data,
             repo_ids=_rinse_april_extended_repos,
-            # Intentionally inherit the 30-repo transform pipeline and its aloha
-            # normalization assets; these are reused, not recomputed for 38 repos.
+            transform_pipeline=dataclasses.replace(
+                _rinse_april_base.data.transform_pipeline,
+                image_resolution=(224, 224),
+            ),
+            # Reuse the 30-repo state/action normalization assets unchanged.
         ),
     )
 )
