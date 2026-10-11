@@ -844,7 +844,8 @@ _CONFIGS.append(
         _rinse_april_base,
         name="eii_with_rinse_cam4_fullft_from_april_original_38repo",
         num_train_steps=25_000,
-        save_interval=5_000,
+        save_interval=2_000,
+        keep_period=2_000,
         # Eight-device FSDP; preserve 256 samples per optimizer update.
         batch_size=128,
         gradient_accumulation_steps=2,
