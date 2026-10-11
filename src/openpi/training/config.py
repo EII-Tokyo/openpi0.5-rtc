@@ -846,10 +846,10 @@ _CONFIGS.append(
         num_train_steps=25_000,
         save_interval=5_000,
         # Eight-device FSDP; preserve 256 samples per optimizer update.
-        batch_size=256,
-        gradient_accumulation_steps=1,
+        batch_size=128,
+        gradient_accumulation_steps=2,
         fsdp_devices=8,
-        exp_name="rinse_cam4_april_38repo_52entries_448_bs256_ga1_scan_nw96_fsdp8_fd65536",
+        exp_name="rinse_cam4_april_38repo_52entries_448_bs128_ga2_scan_nw96_fsdp8_fd65536",
         data=dataclasses.replace(
             _rinse_april_base.data,
             repo_ids=_rinse_april_extended_repos,
