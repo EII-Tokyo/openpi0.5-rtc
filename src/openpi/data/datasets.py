@@ -9,8 +9,9 @@ import numpy as np
 import pyarrow.parquet as pq
 import torch
 
-import openpi.training.config as _config
 from openpi.data import transforms as _transforms
+from openpi.data.hub import download_dataset
+import openpi.training.config as _config
 
 T_co = TypeVar("T_co", covariant=True)
 
@@ -300,15 +301,46 @@ class IterableTransformedDataset(IterableDataset[T_co]):
         return len(self._dataset)
 
 
+class RevisionMultiLeRobotDataset(lerobot_dataset.MultiLeRobotDataset):
+    """LeRobot 0.4.2 multi-dataset adapter with explicit per-repo commits.
+
+    The upstream constructor cannot forward revision to its children. Initialize
+    the same aggregation fields here and inherit its indexing implementation.
+    """
+
+    def __init__(self, repo_ids: list[str], revision: str, delta_timestamps: dict):
+        torch.utils.data.Dataset.__init__(self)
+        self.repo_ids = repo_ids
+        self.root = None  # Each child has its own immutable Hub snapshot root.
+        self.tolerances_s = dict.fromkeys(repo_ids, 0.0001)
+        self._datasets = []
+        for repo_id in repo_ids:
+            root, commit = download_dataset(repo_id, revision)
+            self._datasets.append(lerobot_dataset.LeRobotDataset(
+                repo_id, root=root, revision=commit, delta_timestamps=delta_timestamps,
+                tolerance_s=self.tolerances_s[repo_id],
+            ))
+        common = set.intersection(*(set(ds.features) for ds in self._datasets))
+        if not common:
+            raise RuntimeError("Multiple datasets have no common features")
+        self.disabled_features = set.union(*(set(ds.features) - common for ds in self._datasets))
+        if self.disabled_features:
+            logging.warning("Disabling non-common dataset features: %s", self.disabled_features)
+        self.image_transforms = None
+        self.delta_timestamps = delta_timestamps
+        self.stats = lerobot_dataset.aggregate_stats([ds.meta.stats for ds in self._datasets])
+
+
 def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_horizon: int) -> Dataset:
     """Create a dataset for training."""
     repo_ids = data_config.repo_ids
     if not repo_ids:
         raise ValueError("repo_ids must be non-empty. Cannot create dataset.")
     fps_meta: lerobot_dataset.LeRobotDatasetMetadata | None = None
-    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=True)
+    root, commit = download_dataset(repo_ids[0], data_config.revision, metadata_only=True)
+    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], root=root, revision=commit)
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
-    dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
+    dataset = RevisionMultiLeRobotDataset(repo_ids, data_config.revision, delta_timestamps)
     trainable_mask = IsForTrainingWrapper._build_trainable_mask(dataset)
     transform_pipeline = data_config.transform_pipeline
     if transform_pipeline.video_memory_num_frames > 1:

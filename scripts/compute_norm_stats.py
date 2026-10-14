@@ -7,12 +7,12 @@ bypassing image/video decoding.
 from pathlib import Path
 
 import lerobot.datasets.lerobot_dataset as lerobot_dataset
-from huggingface_hub import snapshot_download
 import numpy as np
 import pyarrow.parquet as pq
 import tqdm
 import tyro
 
+from openpi.data.hub import download_dataset
 import openpi.shared.normalize as normalize
 import openpi.training.config as _config
 
@@ -23,24 +23,10 @@ def _get_repo_ids(data_config: _config.LeRobotAlohaDataConfig) -> list[str]:
     return list(data_config.repo_ids)
 
 
-def _repo_parquet_files(repo_id: str, meta: lerobot_dataset.LeRobotDatasetMetadata) -> list[Path]:
-    snapshot_root = Path(
-        snapshot_download(
-            repo_id=repo_id,
-            repo_type="dataset",
-            allow_patterns=["data/**/*.parquet"],
-        )
-    )
-    parquet_files = sorted(snapshot_root.glob("data/**/*.parquet"))
-    if parquet_files:
-        return parquet_files
-
-    return sorted(Path(meta.root).glob("data/**/*.parquet"))
-
-
-def _load_repo_arrays(repo_id: str) -> tuple[lerobot_dataset.LeRobotDatasetMetadata, dict[str, np.ndarray]]:
-    meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id, force_cache_sync=True)
-    parquet_files = _repo_parquet_files(repo_id, meta)
+def _load_repo_arrays(repo_id: str, revision: str) -> tuple[lerobot_dataset.LeRobotDatasetMetadata, dict[str, np.ndarray]]:
+    root, commit = download_dataset(repo_id, revision, parquet_only=True)
+    meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id, root=root, revision=commit)
+    parquet_files = sorted(root.glob("data/**/*.parquet"))
     if not parquet_files:
         raise FileNotFoundError(f"No parquet files found for repo: {repo_id}")
 
@@ -131,7 +117,8 @@ def compute_parquet_norm_stats(
     seed: int = 0,
 ) -> dict[str, normalize.NormStats]:
     repo_ids = _get_repo_ids(data_config)
-    base_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=True)
+    root, commit = download_dataset(repo_ids[0], data_config.revision, metadata_only=True)
+    base_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], root=root, revision=commit)
     base_fps = float(base_meta.fps)
     stats = {key: normalize.RunningStats() for key in ("state", "actions")}
     rng = np.random.default_rng(seed)
@@ -139,7 +126,7 @@ def compute_parquet_norm_stats(
     total_frames = 0
     repo_lengths: list[int] = []
     for repo_id in repo_ids:
-        _, arrays = _load_repo_arrays(repo_id)
+        _, arrays = _load_repo_arrays(repo_id, data_config.revision)
         repo_len = len(arrays["state"])
         repo_lengths.append(repo_len)
         total_frames += repo_len
@@ -152,7 +139,7 @@ def compute_parquet_norm_stats(
         if remaining <= 0:
             break
 
-        meta, arrays = _load_repo_arrays(repo_id)
+        meta, arrays = _load_repo_arrays(repo_id, data_config.revision)
         repo_fps = float(meta.fps)
         delta_indices = np.asarray([round((t / base_fps) * repo_fps) for t in range(action_horizon)], dtype=np.int64)
         episode_start, episode_end = _episode_bounds(arrays["episode_index"])
@@ -188,6 +175,7 @@ def main(
     max_frames: int | None = None,
     parquet_chunk_size: int = 8192,
     seed: int = 0,
+    output_dir: str | None = None,
 ):
     config = _config.get_config(config_name)
     data_config = config.data
@@ -200,6 +188,8 @@ def main(
     )
 
     output_path = Path(data_config.transform_pipeline.assets.assets_dir) / data_config.transform_pipeline.assets.asset_id
+    if output_dir is not None:
+        output_path = Path(output_dir)
     print(f"Writing stats to: {output_path}")
     normalize.save(output_path, norm_stats)
 

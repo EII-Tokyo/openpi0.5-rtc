@@ -23,6 +23,7 @@ _PI05_BASE_PARAMS = "gs://openpi-assets/checkpoints/pi05_base/params"
 class LeRobotAlohaDataConfig:
     repo_ids: list[str]
     transform_pipeline: _transforms.AlohaTransformPipeline
+    revision: str = "v3.0"
 
 
 @dataclasses.dataclass(frozen=True)
