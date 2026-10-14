@@ -86,6 +86,8 @@ def _make_twist_train_config(
     overwrite: bool = False,
     resume: bool = False,
     num_train_steps: int = 40_000,
+    save_interval: int = 1000,
+    keep_period: int | None = 5000,
 ) -> TrainConfig:
     if lora:
         model = pi0_config.Pi0Config(
@@ -142,7 +144,8 @@ def _make_twist_train_config(
         weight_loader=weight_loaders.CheckpointWeightLoader(_PI05_BASE_PARAMS),
         freeze_filter=freeze_filter,
         ema_decay=ema_decay,
-        save_interval=1000,
+        save_interval=save_interval,
+        keep_period=keep_period,
         num_train_steps=num_train_steps,
         batch_size=batch_size,
         num_workers=num_workers,
@@ -818,9 +821,39 @@ _CONFIGS.append(
     )
 )
 
-# ALOHA -> Rinse completed with-rinse exports verified on 109.
-# Each new repository occurs once (weight 1); preserve all 44 original entries.
-_rinse_april_new_repos = [
+# 独立数据清单：38个不同仓库，按权重展开后共52个条目。
+# 按1x → 3x → 5x分组；每组按仓库名中的采集日期从早到晚排列。
+# 权重通过重复条目表达：1x写1次、3x连续写3次、5x连续写5次，请勿去重。
+# 这里的倍数是仓库采样的相对权重，不表示各仓库最终样本占比相同。
+_RINSE_CAM4_APRIL_ORIGINAL_38REPO_REPOS = [
+    # ---------- 1x：34个仓库，每个出现1次，共34个条目 ----------
+    "lyl472324464/2026-04-21_direction_2-with-rinse",
+    "lyl472324464/2026-04-21_direction_haven-t_cap-with-rinse",
+    "lyl472324464/2026-04-21_direction_havent_cap_water-with-rinse",
+    "lyl472324464/2026-04-21_direction-with-rinse",
+    "lyl472324464/2026-04-23_direction_have_cap_water-with-rinse",
+    "lyl472324464/2026-04-23_direction_havent_cap_water-with-rinse",
+    "lyl472324464/2026-04-27_direction_have_cap_water2-with-rinse",
+    "lyl472324464/2026-04-27direction_have_cap_water-with-rinse",
+    "lyl472324464/2026-04-28_direction_have_cap_water-with-rinse",
+    "lyl472324464/2026-04-28_direction_have_cap_water2-with-rinse",
+    "lyl472324464/2026-05-01_water1-with-rinse",
+    "lyl472324464/2026-05-04_direction-twist-water-with-rinse",
+    "lyl472324464/2026-05-04_direction-with-rinse",
+    "lyl472324464/2026-05-05_direction-water-with-rinse",
+    "lyl472324464/2026-05-05_water-with-rinse",
+    "lyl472324464/2026-05-07_water-with-rinse",
+    "lyl472324464/2026-05-11_cap-with-rinse",
+    "lyl472324464/2026-05-11_twist-with-rinse",
+    "lyl472324464/2026-05-12_insert-to-nozzle_realign-with-rinse",
+    "lyl472324464/2026-05-12_twist-with-rinse",
+    "lyl472324464/2026-05-12_twist2-with-rinse",
+    "lyl472324464/2026-05-13-insert-to-nozzle-no-cap-with-rinse",
+    "lyl472324464/2026-09-10-01-twist-and-wash-with-rinse",
+    "lyl472324464/2026-09-10-02-twist-and-wash-with-rinse",
+    "lyl472324464/2026-09-10-03-twist-and-wash-with-rinse",
+    "lyl472324464/2026-09-11-end-with-rinse",
+    # 以下8个新增仓库也均为1x；与上方仓库一起按采集日期排列。
     "lyl472324464/2026-09-28_insert_01-lerobot-with-rinse",
     "lyl472324464/2026-09-28_insert_02-lerobot-with-rinse",
     "lyl472324464/2026-10-05_insert_01-lerobot-with-rinse",
@@ -829,37 +862,63 @@ _rinse_april_new_repos = [
     "lyl472324464/2026-10-05_insert_04-rinse-with-rinse",
     "lyl472324464/2026-10-07_insert_01-lerobot-with-rinse",
     "lyl472324464/2026-10-07_insert_02-lerobot-with-rinse",
+
+    # ---------- 3x：1个仓库，连续出现3次，共3个条目 ----------
+    # 2026-05-11：空转数据（free-spinning）。
+    "lyl472324464/2026-05-11_free-spinning-with-rinse",
+    "lyl472324464/2026-05-11_free-spinning-with-rinse",
+    "lyl472324464/2026-05-11_free-spinning-with-rinse",
+
+    # ---------- 5x：3个仓库，每个连续出现5次，共15个条目 ----------
+    # 翻转数据（turn-over），按05-01、05-03、05-04的采集日期排列。
+    # 2026-05-01：5次。
+    "lyl472324464/2026-05-01_turn_over-with-rinse",
+    "lyl472324464/2026-05-01_turn_over-with-rinse",
+    "lyl472324464/2026-05-01_turn_over-with-rinse",
+    "lyl472324464/2026-05-01_turn_over-with-rinse",
+    "lyl472324464/2026-05-01_turn_over-with-rinse",
+    # 2026-05-03：5次。
+    "lyl472324464/2026-05-03_turn_over-with-rinse",
+    "lyl472324464/2026-05-03_turn_over-with-rinse",
+    "lyl472324464/2026-05-03_turn_over-with-rinse",
+    "lyl472324464/2026-05-03_turn_over-with-rinse",
+    "lyl472324464/2026-05-03_turn_over-with-rinse",
+    # 2026-05-04：5次。
+    "lyl472324464/2026-05-04_turn_over-with-rinse",
+    "lyl472324464/2026-05-04_turn_over-with-rinse",
+    "lyl472324464/2026-05-04_turn_over-with-rinse",
+    "lyl472324464/2026-05-04_turn_over-with-rinse",
+    "lyl472324464/2026-05-04_turn_over-with-rinse",
 ]
-assert len(set(_rinse_april_new_repos)) == 8
-assert set(_rinse_april_repos).isdisjoint(_rinse_april_new_repos)
-_rinse_april_extended_repos = [*_rinse_april_repos, *_rinse_april_new_repos]
-assert len(set(_rinse_april_extended_repos)) == 38 and len(_rinse_april_extended_repos) == 52
-# Reuse the base model/optimizer; set this 38-repo run's duration and save cadence explicitly.
-_rinse_april_base = next(
-    cfg for cfg in _CONFIGS
-    if cfg.name == "eii_data_system_with_rinse_cam4_fullft_h200_from_april_original_30repo"
-)
+assert len(set(_RINSE_CAM4_APRIL_ORIGINAL_38REPO_REPOS)) == 38
+assert len(_RINSE_CAM4_APRIL_ORIGINAL_38REPO_REPOS) == 52
+
+# Explicit training config; no cloning or patching of another config object.
 _CONFIGS.append(
-    dataclasses.replace(
-        _rinse_april_base,
-        name="eii_with_rinse_cam4_fullft_from_april_original_38repo",
-        num_train_steps=25_000,
+    _make_twist_train_config(
+        "eii_with_rinse_cam4_fullft_from_april_original_38repo",
+        repo_ids=_RINSE_CAM4_APRIL_ORIGINAL_38REPO_REPOS,
+        lora=False,
+        batch_size=256,
+        num_workers=96,
+        fsdp_devices=8,
+        include_low=True,
+        use_good_bad_action_prompt=True,
+        gradient_accumulation_steps=1,
+        image_resolution=(224, 224),
+        max_token_len=200,
+        exp_name="rinse_cam4_april_38repo_52entries_224_bs256_ga1_scan_nw96_fsdp8_fd65536",
+        checkpoint_base_dir="/workspace/openpi0.5-rtc/checkpoints",
+        wandb_enabled=True,
+        overwrite=False,
+        resume=False,
+        num_train_steps=22_000,
         save_interval=2_000,
         keep_period=2_000,
-        # Eight-device FSDP; preserve 256 samples per optimizer update.
-        batch_size=256,
-        gradient_accumulation_steps=1,
-        fsdp_devices=8,
-        model=dataclasses.replace(_rinse_april_base.model, image_resolution=(224, 224)),
-        exp_name="rinse_cam4_april_38repo_52entries_224_bs256_ga1_scan_nw96_fsdp8_fd65536",
-        data=dataclasses.replace(
-            _rinse_april_base.data,
-            repo_ids=_rinse_april_extended_repos,
-            transform_pipeline=dataclasses.replace(
-                _rinse_april_base.data.transform_pipeline,
-                image_resolution=(224, 224),
-            ),
-            # Reuse the 30-repo state/action normalization assets unchanged.
+        # Intentionally reuse the 30-repo normalization assets unchanged.
+        assets=_transforms.AssetsConfig(
+            assets_dir="assets/eii_data_system_with_rinse_cam4_fullft_h200_from_april_original_30repo",
+            asset_id="aloha",
         ),
     )
 )
