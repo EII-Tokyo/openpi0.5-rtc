@@ -11,6 +11,7 @@ import torch
 
 from openpi.data import transforms as _transforms
 from openpi.data.hub import download_dataset
+from openpi.data.episode_metadata import install_episode_metadata_reader
 import openpi.training.config as _config
 
 T_co = TypeVar("T_co", covariant=True)
@@ -46,6 +47,7 @@ def _patch_lerobot_numpy_bool_compat() -> None:
 
 
 _patch_lerobot_numpy_bool_compat()
+install_episode_metadata_reader()
 
 
 class Dataset(Protocol[T_co]):
