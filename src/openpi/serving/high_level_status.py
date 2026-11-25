@@ -14,8 +14,11 @@ from openpi.shared.sol_eight_task_prompt import PROMPT_VERSION, SYSTEM_PROMPT
 KEY = 'aloha:sol_high_level:status'
 
 class RedisHighLevelStatus:
-    def __init__(self, client, *, model, checkpoint_step, interval_seconds=3., clock=time.time):
+    def __init__(self, client, *, model, checkpoint_step, interval_seconds=3., clock=time.time, contract=None):
         self.client, self.clock = client, clock
+        # Display the same catalog and prompt actually used for paid requests.
+        self.contract = contract
+        self.decoder = contract.decode if contract else decode_index_prediction
         self.lock = threading.RLock()
         self.history = deque(maxlen=20)
         self.pending_outcomes = {}
@@ -29,10 +32,10 @@ class RedisHighLevelStatus:
                       'request_started_unix': None, 'active_request_seq': None}
         root = Path(__file__).resolve().parents[3]
         self.state['prompt_contract'] = {
-            'version': PROMPT_VERSION, 'sent_language': 'English',
-            'system_prompt_en': SYSTEM_PROMPT,
-            'system_prompt_zh': (root / 'docs/sol-eight-task-prompt-zh.txt').read_text().strip(),
-            'response_schema': INDEX_MEMORY_SCHEMA,
+            'version': contract.version if contract else PROMPT_VERSION, 'sent_language': 'English',
+            'system_prompt_en': contract.prompt if contract else SYSTEM_PROMPT,
+            'system_prompt_zh': contract.prompt_zh if contract else (root / 'docs/sol-eight-task-prompt-zh.txt').read_text().strip(),
+            'response_schema': contract.schema if contract else INDEX_MEMORY_SCHEMA,
             'user_text_template': {
                 'overall_goal': '<current overall goal>',
                 'previous_state': {'bottle_description': '<previous bottle description>',
@@ -55,12 +58,12 @@ class RedisHighLevelStatus:
             logging.warning('Could not restore prior high-level display history')
 
     @classmethod
-    def from_environment(cls, *, model, checkpoint_step, interval_seconds):
+    def from_environment(cls, *, model, checkpoint_step, interval_seconds, contract=None):
         import redis
         client = redis.Redis(host=os.environ.get('REDIS_HOST', 'localhost'),
                              port=int(os.environ.get('REDIS_PORT', '6379')),
                              socket_connect_timeout=.2, socket_timeout=.2)
-        return cls(client, model=model, checkpoint_step=checkpoint_step, interval_seconds=interval_seconds)
+        return cls(client, model=model, checkpoint_step=checkpoint_step, interval_seconds=interval_seconds, contract=contract)
 
     def _display(self, result):
         if result.get('status') == 'error':return
@@ -93,7 +96,7 @@ class RedisHighLevelStatus:
                                          'applied': False, 'reason': 'request_or_parse_failed', **timing})
                     self.state.update(status='error', error=record.get('error_type', 'High-level request failed'))
                 else:
-                    prediction = decode_index_prediction(record['prediction'])
+                    prediction = self.decoder(record['prediction'])
                     stamps = record.get('camera_timestamps', {})
                     observed = min(stamps.values()) if stamps else None
                     if observed is not None and abs(observed - record.get('requested_unix', observed)) > 300:

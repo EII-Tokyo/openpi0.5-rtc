@@ -34,8 +34,8 @@ class MemoryUpdate:
     archive_directory: str | None = None
 
 
-def parse_update(payload, *, max_chars=1200):
-    state = decode_index_prediction(payload)
+def parse_update(payload, *, max_chars=1200, decoder=decode_index_prediction):
+    state = decoder(payload)
     return MemoryUpdate(decode_memory(encode_memory(state), max_chars=max_chars))
 
 
@@ -59,7 +59,7 @@ def png_url(image):
 class GptMemoryBackend:
     """Archive exact request/images before dispatch; no hidden retries or paid startup test."""
     def __init__(self, *, model='gpt-6.2-sol', api_key=None, base_url='https://api.openai.com/v1',
-                 timeout=45, reasoning_effort='low', archive_root=None, cost_from_usage=None, status_publisher=None):
+                 timeout=45, reasoning_effort='low', archive_root=None, cost_from_usage=None, status_publisher=None, contract=None):
         self.model, self.key = model, api_key or os.environ.get('OPENAI_API_KEY')
         if not self.key:
             raise ValueError('OPENAI_API_KEY is not configured')
@@ -71,6 +71,10 @@ class GptMemoryBackend:
         self.timeout, self.reasoning_effort = timeout, reasoning_effort
         self.cost_from_usage = cost_from_usage
         self.status_publisher = status_publisher
+        # Keep the original eight-task default for existing callers.
+        self.contract = contract
+        self.task_list = contract.tasks if contract else CURRENT_TASKS
+        self.decoder = contract.decode if contract else decode_index_prediction
         self.sequence, self.sequence_lock = 0, threading.Lock()
 
     def notify(self, kind, record, directory=None):
@@ -102,15 +106,15 @@ class GptMemoryBackend:
                             {'type': 'input_image', 'image_url': png_url(images[camera]), 'detail': 'high'}])
         body = {'model': self.model, 'store': False, 'reasoning': {'effort': self.reasoning_effort},
                 'max_output_tokens': 1000,
-                'input': [{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': content}],
+                'input': [{'role': 'system', 'content': self.contract.prompt if self.contract else SYSTEM_PROMPT}, {'role': 'user', 'content': content}],
                 'text': {'format': {'type': 'json_schema', 'name': 'robot_summary_memory',
-                                    'strict': True, 'schema': MEMORY_SCHEMA}}}
+                                    'strict': True, 'schema': self.contract.schema if self.contract else MEMORY_SCHEMA}}}
         wire = json.dumps(body).encode()
         with self.sequence_lock:
             self.sequence += 1
             request_sequence = self.sequence
         record = {'epoch': epoch, 'seq': request_sequence, 'supervisor_seq': seq, 'requested_unix': time.time(), 'model': self.model,
-                  'prompt_version': PROMPT_VERSION, 'previous_state': json.loads(encode_memory(memory)),
+                  'prompt_version': self.contract.version if self.contract else PROMPT_VERSION, 'previous_state': json.loads(encode_memory(memory)),
                   'camera_timestamps': timestamps, 'timestamp_domain': camera_timestamp_domain,
                   'policy_capture_elapsed_seconds': captured_s,
                   'image_count': 4, 'image_history_seconds': 0,
@@ -141,7 +145,7 @@ class GptMemoryBackend:
             text = ''.join(b['text'] for item in result.get('output', [])
                            for b in item.get('content', []) if b.get('type') == 'output_text')
             payload = json.loads(text)
-            update = parse_update(payload)
+            update = parse_update(payload, decoder=self.decoder)
             record.update(status='completed', prediction=payload)
         except Exception as error:
             record.update(status='error', error_type=type(error).__name__)
@@ -165,6 +169,9 @@ class MemorySupervisor:
     """GPT returns the complete next state. Never append, infer or clear bottle memory locally."""
     def __init__(self, backend, *, settings=LongMemoryConfig(), cameras=CAMERAS):
         self.backend, self.settings, self.cameras = backend, settings, cameras
+        # Unconfigured/custom backends retain the established eight-task contract.
+        self.task_list = vars(backend).get("task_list", CURRENT_TASKS)
+        self.decoder = vars(backend).get("decoder", decode_index_prediction)
         self.lock = threading.RLock()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='visual-summary')
         self.future, self.seq, self.closed = None, 0, False
@@ -209,10 +216,11 @@ class MemorySupervisor:
                 if not isinstance(update, MemoryUpdate):
                     raise ValueError('Backend must return a MemoryUpdate')
                 # Validate before journaling an application or changing any state.
-                index = CURRENT_TASKS.index(update.state.current_task) + 1
+                index = self.task_list.index(update.state.current_task) + 1
                 state = parse_update({'bottle_description': update.state.bottle_description,
                                       'memory': update.state.memory, 'current_task_index': index},
-                                     max_chars=self.settings.max_memory_chars).state
+                                     max_chars=self.settings.max_memory_chars,
+                                     decoder=self.decoder).state
                 apply = generation == self.generation and not self.closed
                 self._outcome(update, apply, 'applied' if apply else 'episode_reset_or_closed')
                 if apply:
