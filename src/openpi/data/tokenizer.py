@@ -46,7 +46,10 @@ class PaligemmaTokenizer:
             discretized_state = np.digitize(state, bins=np.linspace(-1, 1, 256 + 1)[:-1]) - 1
             state_str = " ".join(map(str, discretized_state))
             # Legacy subtask labels are accepted but ignored; quality is a rating.
-            full_prompt = f"Task: {cleaned_text}, State: {state_str};\nAction: "
+            # Keep the legacy single-line format for prompts without conditioning.
+            state_separator = "\n" if "\n" in cleaned_text else ", "
+            state_prompt = f"Task: {cleaned_text}{state_separator}State: {state_str};"
+            full_prompt = f"{state_prompt}\nAction: "
             tokens = self._tokenizer.encode(full_prompt, add_bos=True)
         else:
             # This is the Pi0 format, where the state is part of the continuous action expert input.
@@ -61,7 +64,7 @@ class PaligemmaTokenizer:
             mapped = self._tokenizer.vocab_size() - 1 - 128 - history_tokens
             if np.any(mapped < 0):
                 raise ValueError("FAST token outside VLM vocabulary")
-            header = f"Task: {cleaned_text}, State: {state_str};\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
+            header = f"{state_prompt}\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
             tokens = (self._tokenizer.encode(header, add_bos=True) + mapped.tolist()
                       + self._tokenizer.encode(";\nAction: "))
             if len(tokens) > self._max_len:
