@@ -64,21 +64,21 @@ def test_legacy_tokens_are_identical():
 
 def test_long_memory_prompt_uses_one_line_per_field():
     tok = tokenizer.PaligemmaTokenizer(384)
-    memory = MemoryState("Clear bottle, blue cap", "Picked up the bottle.", "Unscrew the bottle cap.")
+    memory = MemoryState("Clear bottle, blue cap", "Picked up the bottle. Held it steady.", "Unscrew the bottle cap.")
     tokens, mask = tok.tokenize(
         "Twist off the bottle cap", np.zeros(2), operator="Zhaonan Ma", rating=3,
         camera_low_position="rear", long_memory=encode_memory(memory),
     )
     assert tok._tokenizer.decode(tokens[mask].tolist()).rstrip().splitlines() == [
-        "Task: Twist off the bottle cap",
-        "Camera low: far side of the workbench",
-        "Operator: Zhaonan Ma",
-        "Rating: 3",
-        "Bottle description: Clear bottle, blue cap",
-        "Memory: Picked up the bottle.",
-        "Current task: Unscrew the bottle cap.",
+        "Task: Twist off the bottle cap;",
+        "Camera low: Far side of the workbench;",
+        "Operator: Zhaonan Ma;",
+        "Rating: 3;",
+        "Bottle description: Clear bottle, blue cap;",
+        "Memory: Picked up the bottle. Held it steady;",
+        "Current task: Unscrew the bottle cap;",
         "State: 128 128;",
-        "Action:",
+        "Action:;",
     ]
 
 
@@ -128,7 +128,7 @@ def test_training_and_inference_pipeline_match(metadata):
     assert not any(k in a or k in b for k in ["operator", "rating", "rating_is_valid", "camera_low_position"])
     tok = tokenizer.PaligemmaTokenizer(200)
     text = tok._tokenizer.decode(a["tokenized_prompt"][a["tokenized_prompt_mask"]].tolist())
-    assert text.rstrip().endswith("Action:")
+    assert text.rstrip().endswith(("Action:", "Action:;"))
     fields = normalize_prompt_metadata(**metadata)
     if "operator" in fields:
         assert "Operator: " + fields["operator"] in text

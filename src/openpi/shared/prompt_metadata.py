@@ -6,8 +6,8 @@ import re
 INFERENCE_SETTINGS_KEY = "aloha_inference_settings"
 INFERENCE_UPDATES_CHANNEL = "aloha_inference_settings_updates"
 METADATA_KEYS = ("operator", "rating", "rating_is_valid", "camera_low_position")
-CAMERA_LOW_TEXT = {"front": "near side of the workbench", "rear": "far side of the workbench"}
-_CAMERA_SUFFIX = re.compile(r"(?:, |\n)Camera low: (front|rear|near side of the workbench|far side of the workbench)$")
+CAMERA_LOW_TEXT = {"front": "Near side of the workbench", "rear": "Far side of the workbench"}
+_CAMERA_SUFFIX = re.compile(r"(?:, |\n)Camera low: (front|rear|[Nn]ear side of the workbench|[Ff]ar side of the workbench);?$")
 
 
 def camera_low_prompt(prompt: str, camera_low_position=None) -> str:
@@ -18,7 +18,7 @@ def camera_low_prompt(prompt: str, camera_low_position=None) -> str:
         if suffix is None:
             return task
         label = suffix.group(1)
-        position_text = CAMERA_LOW_TEXT.get(label, label)
+        position_text = CAMERA_LOW_TEXT.get(label, label.capitalize())
     elif camera_low_position == "":
         return task
     else:
