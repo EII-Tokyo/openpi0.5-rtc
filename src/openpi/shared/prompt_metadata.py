@@ -7,18 +7,25 @@ INFERENCE_SETTINGS_KEY = "aloha_inference_settings"
 INFERENCE_UPDATES_CHANNEL = "aloha_inference_settings_updates"
 METADATA_KEYS = ("operator", "rating", "rating_is_valid", "camera_low_position")
 CAMERA_LOW_TEXT = {"front": "near side of the workbench", "rear": "far side of the workbench"}
-_CAMERA_SUFFIX = re.compile(r", Camera low: (?:front|rear|near side of the workbench|far side of the workbench)$")
+_CAMERA_SUFFIX = re.compile(r"(?:, |\n)Camera low: (front|rear|near side of the workbench|far side of the workbench)$")
 
 
 def camera_low_prompt(prompt: str, camera_low_position=None) -> str:
     """Use explicit repo/inference metadata; empty repo sentinel removes stale task suffixes."""
+    suffix = _CAMERA_SUFFIX.search(prompt)
+    task = prompt[:suffix.start()] if suffix else prompt
     if camera_low_position is None:
-        return prompt
-    if camera_low_position == "":
-        return _CAMERA_SUFFIX.sub('', prompt)
-    if not isinstance(camera_low_position, str) or camera_low_position not in CAMERA_LOW_TEXT:
-        raise ValueError("Camera low position must be front or rear")
-    return f"{_CAMERA_SUFFIX.sub('', prompt)}, Camera low: {CAMERA_LOW_TEXT[camera_low_position]}"
+        if suffix is None:
+            return task
+        label = suffix.group(1)
+        position_text = CAMERA_LOW_TEXT.get(label, label)
+    elif camera_low_position == "":
+        return task
+    else:
+        if not isinstance(camera_low_position, str) or camera_low_position not in CAMERA_LOW_TEXT:
+            raise ValueError("Camera low position must be front or rear")
+        position_text = CAMERA_LOW_TEXT[camera_low_position]
+    return f"{task}\nCamera low: {position_text}"
 
 
 def _scalar(value):
@@ -55,4 +62,4 @@ def normalize_prompt_metadata(operator=None, rating=None, rating_is_valid=None, 
 
 def prompt_metadata_suffix(operator=None, rating=None, rating_is_valid=None) -> str:
     fields = normalize_prompt_metadata(operator, rating, rating_is_valid)
-    return "".join(f", {key.title()}: {value}" for key, value in fields.items())
+    return "".join(f"\n{key.title()}: {value}" for key, value in fields.items())

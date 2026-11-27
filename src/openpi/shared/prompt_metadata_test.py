@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 from openpi.data import tokenizer, transforms
+from openpi.shared.long_memory import MemoryState, encode_memory
 from openpi.shared.prompt_metadata import normalize_prompt_metadata, prompt_metadata_suffix
 from openpi.data.episode_metadata import attach_episode_metadata
 from types import SimpleNamespace
@@ -25,10 +26,10 @@ def test_nullable_episode_metadata_is_legacy_compatible():
     [
         ({}, ""),
         ({"operator": "", "rating": 0, "rating_is_valid": False}, ""),
-        ({"operator": "Jia Long"}, ", Operator: Jia Long"),
-        ({"rating": np.int64(5)}, ", Rating: 5"),
-        ({"operator": "Xinzheng He", "rating": 4, "rating_is_valid": True}, ", Operator: Xinzheng He, Rating: 4"),
-        ({"operator": "Zhaonan Ma", "rating": 4, "rating_is_valid": False}, ", Operator: Zhaonan Ma"),
+        ({"operator": "Jia Long"}, "\nOperator: Jia Long"),
+        ({"rating": np.int64(5)}, "\nRating: 5"),
+        ({"operator": "Xinzheng He", "rating": 4, "rating_is_valid": True}, "\nOperator: Xinzheng He\nRating: 4"),
+        ({"operator": "Zhaonan Ma", "rating": 4, "rating_is_valid": False}, "\nOperator: Zhaonan Ma"),
     ],
 )
 def test_optional_metadata(metadata, expected):
@@ -59,6 +60,26 @@ def test_legacy_tokens_are_identical():
         legacy, legacy_mask = tok.tokenize("rinse bottle", state, json.dumps({"good_bad_action": old_label}))
         np.testing.assert_array_equal(tokens, legacy)
         np.testing.assert_array_equal(mask, legacy_mask)
+
+
+def test_long_memory_prompt_uses_one_line_per_field():
+    tok = tokenizer.PaligemmaTokenizer(384)
+    memory = MemoryState("Clear bottle, blue cap", "Picked up the bottle.", "Unscrew the bottle cap.")
+    tokens, mask = tok.tokenize(
+        "Twist off the bottle cap", np.zeros(2), operator="Zhaonan Ma", rating=3,
+        camera_low_position="rear", long_memory=encode_memory(memory),
+    )
+    assert tok._tokenizer.decode(tokens[mask].tolist()).rstrip().splitlines() == [
+        "Task: Twist off the bottle cap",
+        "Camera low: far side of the workbench",
+        "Operator: Zhaonan Ma",
+        "Rating: 3",
+        "Bottle description: Clear bottle, blue cap",
+        "Memory: Picked up the bottle.",
+        "Current task: Unscrew the bottle cap.",
+        "State: 128 128;",
+        "Action:",
+    ]
 
 
 @pytest.mark.parametrize(

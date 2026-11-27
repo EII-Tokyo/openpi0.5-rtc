@@ -32,16 +32,18 @@ def test_repo_info_matches_inference(position, text, tmp_path):
     assert "camera_low_position" not in data
     decoded = tok._tokenizer.decode(expected[expected_mask].tolist())
     assert decoded.count("Camera low:") == 1
-    assert f"Camera low: {text}, Operator: Jia Long, Rating: 5" in decoded
+    assert f"Camera low: {text}\nOperator: Jia Long\nRating: 5" in decoded
 
 
 def test_legacy_preserved_and_explicit_override():
     """Missing placement never guesses; supplied placement replaces exported suffix."""
     assert camera_low_prompt("rinse bottle") == "rinse bottle"
     task = "rinse bottle, Camera low: near side of the workbench"
-    assert camera_low_prompt(task) == task
-    assert camera_low_prompt(task, "rear") == "rinse bottle, Camera low: far side of the workbench"
-    assert camera_low_prompt("rinse bottle, Camera low: rear", "front") == task
+    near = "rinse bottle\nCamera low: near side of the workbench"
+    assert camera_low_prompt(task) == near
+    assert camera_low_prompt(near) == near
+    assert camera_low_prompt(task, "rear") == "rinse bottle\nCamera low: far side of the workbench"
+    assert camera_low_prompt("rinse bottle, Camera low: rear", "front") == near
     # The reader supplies an empty string for absent/null info.json placement.
     assert camera_low_prompt(task, "") == "rinse bottle"
     assert normalize_prompt_metadata(camera_low_position="front") == {"camera_low_position": "front"}
