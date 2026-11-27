@@ -10,7 +10,7 @@ from openpi.data.episode_metadata import attach_episode_metadata
 from openpi.shared.prompt_metadata import camera_low_prompt, normalize_prompt_metadata
 
 
-@pytest.mark.parametrize("position,text", [("front", "near side of the workbench"), ("rear", "far side of the workbench")])
+@pytest.mark.parametrize("position,text", [("front", "Near side of the workbench"), ("rear", "Far side of the workbench")])
 def test_repo_info_matches_inference(position, text, tmp_path):
     """Read only info.json placement; the training task contains no camera suffix."""
     tok = tokenizer.PaligemmaTokenizer(200)
@@ -32,17 +32,17 @@ def test_repo_info_matches_inference(position, text, tmp_path):
     assert "camera_low_position" not in data
     decoded = tok._tokenizer.decode(expected[expected_mask].tolist())
     assert decoded.count("Camera low:") == 1
-    assert f"Camera low: {text}\nOperator: Jia Long\nRating: 5" in decoded
+    assert f"Camera low: {text};\nOperator: Jia Long;\nRating: 5;" in decoded
 
 
 def test_legacy_preserved_and_explicit_override():
     """Missing placement never guesses; supplied placement replaces exported suffix."""
     assert camera_low_prompt("rinse bottle") == "rinse bottle"
     task = "rinse bottle, Camera low: near side of the workbench"
-    near = "rinse bottle\nCamera low: near side of the workbench"
+    near = "rinse bottle\nCamera low: Near side of the workbench"
     assert camera_low_prompt(task) == near
     assert camera_low_prompt(near) == near
-    assert camera_low_prompt(task, "rear") == "rinse bottle\nCamera low: far side of the workbench"
+    assert camera_low_prompt(task, "rear") == "rinse bottle\nCamera low: Far side of the workbench"
     assert camera_low_prompt("rinse bottle, Camera low: rear", "front") == near
     # The reader supplies an empty string for absent/null info.json placement.
     assert camera_low_prompt(task, "") == "rinse bottle"
