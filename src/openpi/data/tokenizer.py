@@ -51,7 +51,6 @@ class PaligemmaTokenizer:
         multiline = "\n" in cleaned_text
         if multiline:
             cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))
-        action_prompt = "Action:;" if multiline else "Action: "
         if state is not None:
             # This is the Pi05 format, where the state is part of the discrete language input.
             discretized_state = np.digitize(state, bins=np.linspace(-1, 1, 256 + 1)[:-1]) - 1
@@ -60,7 +59,7 @@ class PaligemmaTokenizer:
             # Keep the legacy single-line format for prompts without conditioning.
             state_separator = "\n" if multiline else ", "
             state_prompt = f"Task: {cleaned_text}{state_separator}State: {state_str};"
-            full_prompt = f"{state_prompt}\n{action_prompt}"
+            full_prompt = f"{state_prompt}\nAction: "
             tokens = self._tokenizer.encode(full_prompt, add_bos=True)
         else:
             # This is the Pi0 format, where the state is part of the continuous action expert input.
@@ -77,7 +76,7 @@ class PaligemmaTokenizer:
                 raise ValueError("FAST token outside VLM vocabulary")
             header = f"{state_prompt}\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
             tokens = (self._tokenizer.encode(header, add_bos=True) + mapped.tolist()
-                      + self._tokenizer.encode(f";\n{action_prompt}"))
+                      + self._tokenizer.encode(";\nAction: "))
             if len(tokens) > self._max_len:
                 raise ValueError(f"Joint history prompt needs {len(tokens)} tokens, exceeds {self._max_len}")
         if long_memory is not None and len(tokens) > self._max_len:
