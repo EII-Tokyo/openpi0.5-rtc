@@ -3820,7 +3820,7 @@ _CONFIGS.append(
 
 _CONFIGS.append(
     TrainConfig(
-        name='eii_twist_cam4_fullft_32repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs16ga16_20k_lines_20261127',
+        name='eii_twist_cam4_fullft_33repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs16ga16_20k_lines_20261127',
         project_name='openpi',
         exp_name='84c76afa9b424832a628254927affe02',
         model=pi0_config.Pi0Config(
@@ -3891,7 +3891,8 @@ _CONFIGS.append(
                 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_04__lerobot__with-rinse',
                 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_05__lerobot__with-rinse',
                 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_06__lerobot__with-rinse',
-            ],
+                'lyl472324464/2026-10-20_twist_01-lerobot-with-rinse',
+        ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
                 use_good_bad_action_prompt=False,
