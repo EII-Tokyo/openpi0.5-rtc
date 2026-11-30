@@ -35,9 +35,15 @@ class PaligemmaTokenizer:
         long_memory: str | None = None,
         joint_position_history=None,
         joint_history_settings=None,
+        preserve_prompt_newlines: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
-        cleaned_text = prompt.strip().replace("_", " ").replace("\n", " ")
+        cleaned_text = prompt.strip().replace("_", " ")
+        if not preserve_prompt_newlines:
+            cleaned_text = cleaned_text.replace("\n", " ")
         cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
+        if preserve_prompt_newlines:
+            task_line, separator, fields = cleaned_text.partition("\n")
+            cleaned_text = task_line.rstrip().rstrip(".;") + ";" + separator + fields
         cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt
@@ -48,7 +54,7 @@ class PaligemmaTokenizer:
                 current_task=memory.current_task.rstrip().removesuffix("."),
             )
             cleaned_text += "\n" + memory_prompt(memory)
-        multiline = "\n" in cleaned_text
+        multiline = preserve_prompt_newlines or "\n" in cleaned_text
         if multiline:
             cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))
         if state is not None:

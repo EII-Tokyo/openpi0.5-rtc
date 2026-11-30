@@ -16,6 +16,8 @@ from openpi.data import tokenizer as _tokenizer
 from openpi.data.temporal_mosaic import HighCameraMosaicConfig
 from openpi.data.joint_position_history import JointPositionHistoryConfig
 from openpi.shared.long_memory import LongMemoryConfig
+from openpi.shared.sorting_conditioning import Conditioning as SortingConditioning
+from openpi.data.sorting_prompt import SortingTrainingPrompt
 import openpi.shared.download as _download
 from openpi.shared import array_typing as at
 from openpi.shared import normalize as _normalize_lib
@@ -281,6 +283,7 @@ class TokenizePrompt(DataTransformFn):
     discrete_state_input: bool = False
     joint_position_history: JointPositionHistoryConfig | None = None
     long_memory: LongMemoryConfig | None = None
+    preserve_prompt_newlines: bool = False
 
     def __call__(self, data: DataDict) -> DataDict:
         if (prompt := data.pop("prompt", None)) is None:
@@ -298,6 +301,8 @@ class TokenizePrompt(DataTransformFn):
         data.pop("subtask", None)  # Ignore historical good/bad action annotations.
         metadata = {key: data.pop(key) for key in ("operator", "rating", "rating_is_valid", "camera_low_position") if key in data}
         memory = data.pop("long_memory", None)
+        if self.preserve_prompt_newlines:
+            metadata["preserve_prompt_newlines"] = True
         if self.long_memory is not None:
             if memory is None:
                 raise ValueError("This checkpoint requires explicit long_memory, including an empty memory at reset")
@@ -472,6 +477,7 @@ class AlohaTransformPipeline:
     use_delta_joint_actions: bool = True
     action_dim: int = ALOHA_MODEL_ACTION_DIM
     language_source: Literal["task", "subtask_instruction"] = "task"
+    sorting_conditioning: SortingConditioning | None = None
     norm_stats: dict[str, NormStats] | None = dataclasses.field(init=False, repr=False, compare=False)
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
@@ -558,6 +564,7 @@ class AlohaTransformPipeline:
                     discrete_state_input=self.discrete_state_input,
                     joint_position_history=self.joint_position_history,
                     long_memory=self.long_memory,
+                    preserve_prompt_newlines=self.sorting_conditioning is not None,
                 ),
                 PadStatesAndActions(self.action_dim),
             ]
@@ -573,7 +580,11 @@ class AlohaTransformPipeline:
         )
 
     def training_input_transforms(self) -> list[DataTransformFn]:
+        sorting = self.sorting_conditioning
+        if sorting is not None and self.language_source != "task":
+            raise ValueError("Sorting conditioning requires global task prompts")
         return [
+            *([SortingTrainingPrompt(sorting)] if sorting is not None else []),
             self._validate_input_transform(
                 require_action=True,
                 require_task=True,

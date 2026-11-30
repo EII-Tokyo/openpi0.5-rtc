@@ -421,10 +421,22 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     repo_ids = data_config.repo_ids
     if not repo_ids:
         raise ValueError("repo_ids must be non-empty. Cannot create dataset.")
-    fps_meta: lerobot_dataset.LeRobotDatasetMetadata | None = None
-    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=False)
+    prepared_root = None
+    if data_config.prepared_dataset_subdir is not None:
+        subdir = Path(data_config.prepared_dataset_subdir)
+        if subdir.is_absolute() or ".." in subdir.parts:
+            raise ValueError("Prepared datasets must be under the account dataset root.")
+        prepared_root = lerobot_dataset.HF_LEROBOT_HOME / subdir
+        if not all((prepared_root / repo / "meta/info.json").is_file() for repo in repo_ids):
+            raise ValueError("Prepared dataset snapshots are incomplete.")
+    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(
+        repo_ids[0], root=prepared_root / repo_ids[0] if prepared_root is not None else None, force_cache_sync=False
+    )
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
-    dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
+    dataset = lerobot_dataset.MultiLeRobotDataset(
+        repo_ids, root=prepared_root, delta_timestamps=delta_timestamps,
+        download_videos=prepared_root is None, video_backend="pyav" if prepared_root is not None else None,
+    )
     raw_dataset = dataset
     trainable_mask = IsForTrainingWrapper._build_trainable_mask(dataset)
     if data_config.train_episode_indices is not None:
@@ -456,9 +468,12 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     if transform_pipeline.long_memory is not None:
         from openpi.data.long_memory import LongMemoryDataset
         dataset = LongMemoryDataset(dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory)
-    if data_config.train_episode_indices is not None:
+    if data_config.train_episode_indices is not None or prepared_root is not None:
         # Preserve original indices inside temporal/history wrappers; expose only eligible training starts.
-        dataset = torch.utils.data.Subset(dataset, np.flatnonzero(trainable_mask).tolist())
+        indices = np.flatnonzero(trainable_mask)
+        if data_config.expected_trainable_frames is not None and len(indices) != data_config.expected_trainable_frames:
+            raise ValueError(f"Expected {data_config.expected_trainable_frames:,} training frames, found {len(indices):,}.")
+        dataset = torch.utils.data.Subset(dataset, indices.tolist())
     return dataset
 
 
