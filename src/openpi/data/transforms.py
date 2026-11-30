@@ -324,6 +324,7 @@ class TokenizePrompt(DataTransformFn):
     joint_position_history: JointPositionHistoryConfig | None = None
     long_memory: LongMemoryConfig | None = None
     insert_action_quality_prompt: bool = False
+    colored_tube_task_prompts: bool = False
 
     def __call__(self, data: DataDict) -> DataDict:
         if (prompt := data.pop("prompt", None)) is None:
@@ -350,6 +351,21 @@ class TokenizePrompt(DataTransformFn):
             from openpi.shared.completed_step_memory import INSERT_AND_RINSE, validate_rinse_memory
             parsed_memory = decode_memory(str(memory), max_chars=self.long_memory.max_memory_chars)
             validate_rinse_memory(parsed_memory.current_task, parsed_memory.memory)
+            if self.colored_tube_task_prompts and "brightly colored tube" in prompt.lower():
+                from openpi.shared.completed_step_memory import COMPLETED_FACTS, WITHDRAW_BOTTLE
+                from openpi.shared.long_memory import encode_memory
+
+                stage = {
+                    INSERT_AND_RINSE: "Align the bottle opening with the colored tube tip and insert the tube into the bottle.",
+                    WITHDRAW_BOTTLE: "Withdraw the bottle until its opening clears the colored tube.",
+                }.get(parsed_memory.current_task, parsed_memory.current_task)
+                completed = parsed_memory.memory.replace(
+                    COMPLETED_FACTS["rinse"], "I inserted the colored tube into the bottle."
+                ).replace(
+                    COMPLETED_FACTS["withdraw"], "I withdrew the bottle from the colored tube."
+                )
+                memory = encode_memory(dataclasses.replace(parsed_memory, current_task=stage, memory=completed))
+                metadata.pop("nozzle_tip_pixels", None)
             metadata["long_memory"] = str(memory)
             if (self.insert_action_quality_prompt and action_quality is not None
                     and parsed_memory.current_task in ("", INSERT_AND_RINSE)):
@@ -527,6 +543,7 @@ class AlohaTransformPipeline:
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
     insert_action_quality_prompt: bool = False
+    colored_tube_task_prompts: bool = False
 
     def __post_init__(self) -> None:
         if self.insert_action_quality_prompt and (self.long_memory is None or not self.discrete_state_input):
@@ -630,6 +647,7 @@ class AlohaTransformPipeline:
                     joint_position_history=self.joint_position_history,
                     long_memory=self.long_memory,
                     insert_action_quality_prompt=self.insert_action_quality_prompt,
+                    colored_tube_task_prompts=self.colored_tube_task_prompts,
                 ),
                 PadStatesAndActions(self.action_dim),
             ]
