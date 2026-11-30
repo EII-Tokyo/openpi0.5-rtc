@@ -70,7 +70,7 @@ SUBTASKS_BY_INDEX = {
         'memory_en': COMPLETED_FACTS['cap_bin']},
     4: {'id': 'rinse', 'zh': '瓶子已准备好：插入并清洗', 'current_task': INSERT_AND_RINSE,
            'aliases': ['Insert and rinse', 'Bottle ready: Insert and rinse',
-                       'Move bottle to rinsing station', 'Bottle misaligned: Reset for reinsertion'],
+                       'Move bottle to rinsing station', 'Bottle misaligned: Reset for reinsertion', 'Reset for reinsertion'],
            'completed_facts': ['rinse'], 'memory_en': COMPLETED_FACTS['rinse'],
            'completion_evidence': 'Full insertion of the current bottle followed by a verified continuous dwell.'},
     5: {'id': 'withdraw', 'zh': '瓶子已清洗：拔出瓶子', 'current_task': WITHDRAW_BOTTLE,
