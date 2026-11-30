@@ -1,4 +1,3 @@
-import dataclasses
 import logging
 import os
 from typing import Any
@@ -47,16 +46,10 @@ class PaligemmaTokenizer:
             cleaned_text += f"\nNozzle tip pixels (448x448): cam_high {high_x} {high_y}, cam_low {low_x} {low_y}"
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt
-            memory = decode_memory(long_memory)
-            memory = dataclasses.replace(
-                memory,
-                memory=memory.memory.rstrip().removesuffix("."),
-                current_task=memory.current_task.rstrip().removesuffix("."),
-            )
-            cleaned_text += "\n" + memory_prompt(memory)
+            cleaned_text += "\n" + memory_prompt(decode_memory(long_memory))
         multiline = "\n" in cleaned_text
         if multiline:
-            cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))
+            cleaned_text = "\n".join(line.rstrip().rstrip(".;") + ";" for line in cleaned_text.split("\n"))
         if insert_action_quality not in (None, "good", "bad"):
             raise ValueError(f"Invalid insertion action quality: {insert_action_quality!r}")
         action_prefix = "Action: " if insert_action_quality is None else f"Give me a {insert_action_quality} action: "
