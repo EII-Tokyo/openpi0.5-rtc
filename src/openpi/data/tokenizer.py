@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 import os
 from typing import Any
@@ -42,11 +43,20 @@ class PaligemmaTokenizer:
         cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
         if nozzle_tip_pixels is not None:
             (high_x, high_y), (low_x, low_y) = nozzle_tip_pixels
-            cleaned_text += "\nI marked the nozzle tip with a circle in both camera images."
-            cleaned_text += f"\nNozzle tip pixels (448x448): cam_high {high_x} {high_y}; cam_low {low_x} {low_y}."
+            cleaned_text += "\nNozzle tip: Circled in both camera images"
+            cleaned_text += f"\nNozzle tip pixels (448x448): cam_high {high_x} {high_y}, cam_low {low_x} {low_y}"
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt
-            cleaned_text += "\n" + memory_prompt(decode_memory(long_memory))
+            memory = decode_memory(long_memory)
+            memory = dataclasses.replace(
+                memory,
+                memory=memory.memory.rstrip().removesuffix("."),
+                current_task=memory.current_task.rstrip().removesuffix("."),
+            )
+            cleaned_text += "\n" + memory_prompt(memory)
+        multiline = "\n" in cleaned_text
+        if multiline:
+            cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))
         if insert_action_quality not in (None, "good", "bad"):
             raise ValueError(f"Invalid insertion action quality: {insert_action_quality!r}")
         action_prefix = "Action: " if insert_action_quality is None else f"Give me a {insert_action_quality} action: "
@@ -54,8 +64,10 @@ class PaligemmaTokenizer:
             # This is the Pi05 format, where the state is part of the discrete language input.
             discretized_state = np.digitize(state, bins=np.linspace(-1, 1, 256 + 1)[:-1]) - 1
             state_str = " ".join(map(str, discretized_state))
-            # Legacy subtask labels are accepted but ignored; quality is a rating.
-            full_prompt = f"Task: {cleaned_text}, State: {state_str};\n{action_prefix}"
+            # Keep the existing single-line format for prompts without conditioning.
+            state_separator = "\n" if multiline else ", "
+            state_prompt = f"Task: {cleaned_text}{state_separator}State: {state_str};"
+            full_prompt = f"{state_prompt}\n{action_prefix}"
             tokens = self._tokenizer.encode(full_prompt, add_bos=True)
         else:
             # This is the Pi0 format, where the state is part of the continuous action expert input.
@@ -70,7 +82,7 @@ class PaligemmaTokenizer:
             mapped = self._tokenizer.vocab_size() - 1 - 128 - history_tokens
             if np.any(mapped < 0):
                 raise ValueError("FAST token outside VLM vocabulary")
-            header = f"Task: {cleaned_text}, State: {state_str};\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
+            header = f"{state_prompt}\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
             tokens = (self._tokenizer.encode(header, add_bos=True) + mapped.tolist()
                       + self._tokenizer.encode(";\n" + action_prefix))
             if len(tokens) > self._max_len:

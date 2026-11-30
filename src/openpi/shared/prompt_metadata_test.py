@@ -25,10 +25,10 @@ def test_nullable_episode_metadata_is_legacy_compatible():
     [
         ({}, ""),
         ({"operator": "", "rating": 0, "rating_is_valid": False}, ""),
-        ({"operator": "Jia Long"}, ", Operator: Jia Long"),
-        ({"rating": np.int64(5)}, ", Rating: 5"),
-        ({"operator": "Xinzheng He", "rating": 4, "rating_is_valid": True}, ", Operator: Xinzheng He, Rating: 4"),
-        ({"operator": "Zhaonan Ma", "rating": 4, "rating_is_valid": False}, ", Operator: Zhaonan Ma"),
+        ({"operator": "Jia Long"}, "\nOperator: Jia Long"),
+        ({"rating": np.int64(5)}, "\nRating: 5"),
+        ({"operator": "Xinzheng He", "rating": 4, "rating_is_valid": True}, "\nOperator: Xinzheng He\nRating: 4"),
+        ({"operator": "Zhaonan Ma", "rating": 4, "rating_is_valid": False}, "\nOperator: Zhaonan Ma"),
     ],
 )
 def test_optional_metadata(metadata, expected):
