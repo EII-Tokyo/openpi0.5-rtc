@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import logging
 import random
+import re
 from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar, runtime_checkable
 
 from PIL import Image, ImageDraw
@@ -351,18 +352,20 @@ class TokenizePrompt(DataTransformFn):
             from openpi.shared.completed_step_memory import INSERT_AND_RINSE, validate_rinse_memory
             parsed_memory = decode_memory(str(memory), max_chars=self.long_memory.max_memory_chars)
             validate_rinse_memory(parsed_memory.current_task, parsed_memory.memory)
-            if self.colored_tube_task_prompts and "brightly colored tube" in prompt.lower():
+            tube_color = re.search(r"\b(pink|blue) tube\b", prompt, re.IGNORECASE) if self.colored_tube_task_prompts else None
+            if tube_color:
                 from openpi.shared.completed_step_memory import COMPLETED_FACTS, WITHDRAW_BOTTLE
                 from openpi.shared.long_memory import encode_memory
 
+                tube = tube_color.group(0).lower()
                 stage = {
-                    INSERT_AND_RINSE: "Align the bottle opening with the colored tube tip and insert the tube into the bottle.",
-                    WITHDRAW_BOTTLE: "Withdraw the bottle until its opening clears the colored tube.",
+                    INSERT_AND_RINSE: f"Align the bottle opening with the {tube} tip and insert the tube into the bottle.",
+                    WITHDRAW_BOTTLE: f"Withdraw the bottle until its opening clears the {tube}.",
                 }.get(parsed_memory.current_task, parsed_memory.current_task)
                 completed = parsed_memory.memory.replace(
-                    COMPLETED_FACTS["rinse"], "I inserted the colored tube into the bottle."
+                    COMPLETED_FACTS["rinse"], f"I inserted the {tube} into the bottle."
                 ).replace(
-                    COMPLETED_FACTS["withdraw"], "I withdrew the bottle from the colored tube."
+                    COMPLETED_FACTS["withdraw"], f"I withdrew the bottle from the {tube}."
                 )
                 memory = encode_memory(dataclasses.replace(parsed_memory, current_task=stage, memory=completed))
                 metadata.pop("nozzle_tip_pixels", None)
