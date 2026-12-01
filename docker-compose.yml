@@ -27,6 +27,9 @@ services:
       ALOHA_HOME_VELOCITY_TOLERANCE: "${ALOHA_HOME_VELOCITY_TOLERANCE:-0.1}"
       ALOHA_HOME_STABLE_SECONDS: "${ALOHA_HOME_STABLE_SECONDS:-0.3}"
       ALOHA_ROLLOUT_DIR: /collection-data
+      OPENPI_SORTING_SOL: "${OPENPI_SORTING_SOL:-0}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENPI_HIGH_LEVEL_DATASET_DIR: /high-level-data/sorting
       ALOHA_FOOT_SWITCH: /dev/input/by-id/usb-PCsensor_FootSwitch-event-kbd
       # Override these task prompts for the selected checkpoint when needed.
       ALOHA_TASK_1_PROMPT: "${ALOHA_TASK_1_PROMPT:-twist off the bottle cap and rinse the bottle}"
@@ -34,6 +37,7 @@ services:
     volumes:
       - $PWD:/app
       - /dev/input:/dev/input:ro
+      - /home/eii/high-level-datasets:/high-level-data
       - /home/eii/openpi0.5-rtc/checkpoints:/app/checkpoints:ro
       # Canonical collector/web browser root; existing recordings are not moved.
       - /home/eii/aloha-2.0/aloha_data/aloha_stationary:/collection-data

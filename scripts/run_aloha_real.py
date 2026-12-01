@@ -1,5 +1,6 @@
 import dataclasses
 import logging
+import os
 import signal
 import sys
 import threading
@@ -80,6 +81,17 @@ def main(args: Args) -> None:
         mosaic_runtime.install(video_input)
     logging.info("Using checkpoint video input (overrides CLI history): %s", video_input)
 
+    sorting_control = None
+    if os.environ.get("OPENPI_SORTING_SOL") == "1":
+        from openpi.robot.aloha_real.sorting_target import CAMERAS, SortingCycle, SolSortingBackend
+
+        checkpoint = video_input["config_name"]
+        if (not checkpoint.startswith("eii_sorting_mixed_600k_")
+                or set(video_input["camera_keys"]) != set(CAMERAS)
+                or video_input["num_frames"] != 1 or video_input["mosaic"] is not None):
+            raise ValueError("Sorting Sol requires the four-camera single-frame sorting checkpoint")
+        sorting_control = SortingCycle(SolSortingBackend())
+
     if args.latency_diagnostics:
         from openpi.robot.aloha_real import latency_diagnostics
         latency_diagnostics.install()
@@ -104,6 +116,7 @@ def main(args: Args) -> None:
         ),
         subscribers=[],
         policy_metadata=server_metadata,
+        sorting_control=sorting_control,
         max_hz=args.policy_hz,
         manual_hz=args.manual_hz,
         manual_dataset_dir=args.manual_dataset_dir,

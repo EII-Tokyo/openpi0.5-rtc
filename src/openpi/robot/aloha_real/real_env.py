@@ -391,6 +391,9 @@ class AlohaRealEnvironment:
             **({"joint_position_history": self._joint_history.sample()} if self._joint_history is not None else {}),
         }
 
+    def sorting_snapshot(self):
+        return self._env.image_recorder.get_latest_images(with_timestamps=True)
+
     def apply_action(self, action: dict) -> None:
         self._ts = self._env.step(action["actions"])
         self._capture_joint_position()

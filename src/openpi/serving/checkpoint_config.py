@@ -25,6 +25,19 @@ def checkpoint_config(checkpoint_dir, config_name=None, *, verify=True):
         if step is not None and str(step) != root.name:
             raise ValueError(f'Checkpoint step {root.name} does not match metadata {step}')
     entries = manifest.get('files', [])
+    if isinstance(entries, dict) and manifest.get('contents') == 'inference_only':
+        if not entries or not all(
+            isinstance(record, dict) and type(record.get('bytes')) is int and record['bytes'] >= 0
+            and isinstance(record.get('sha256'), str)
+            and len(record['sha256']) == 64
+            and all(c in '0123456789abcdef' for c in record['sha256'])
+            for record in entries.values()
+        ):
+            raise ValueError('Incomplete inference export file checksums')
+        entries = [
+            {'path': path, 'size': record['bytes'], 'sha256': record['sha256']}
+            for path, record in entries.items()
+        ]
     if entries and not isinstance(entries, list):
         raise ValueError('manifest.files must contain per-file records')
     for entry in entries:

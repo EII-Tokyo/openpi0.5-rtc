@@ -168,7 +168,7 @@ class ImageRecorder:
         cam_name = "cam_right_wrist"
         return self.image_cb(cam_name, data)
 
-    def get_latest_images(self):
+    def get_latest_images(self, *, with_timestamps=False):
         """Read available camera frames without waiting for the next camera tick.
 
         Callback arrays are replaced, never edited in place. Reject missing or
@@ -183,6 +183,9 @@ class ImageRecorder:
                     raise RuntimeError(f"Camera {name} has no fresh image (limit 0.5s)")
                 result[name] = frame
                 result[f"{name}_depth"] = getattr(self, f"{name}_depth_image")
+            if with_timestamps:
+                timestamps = {name: getattr(self, f"{name}_timestamp") for name in self.camera_names}
+                return {name: result[name] for name in self.camera_names}, timestamps
             return result
 
     def get_images(self):

@@ -59,9 +59,11 @@ class Runtime:
         manual_dataset_dir: str | None = None,
         policy_metadata: dict | None = None,
         good_bad_action: str | None = None,  # Deprecated, accepted for old callers only.
+        sorting_control=None,
     ) -> None:
         self._environment = environment
         self._policy = policy
+        self._sorting_control = sorting_control
         self._subscribers = subscribers
         self._control_samples = deque(maxlen=500)
         self._last_control_tick = None
@@ -124,6 +126,12 @@ class Runtime:
             "6": "Leader follower demo",
         }
         self._model_task_nums = {"1", "2"}
+        if sorting_control is not None:
+            from openpi.shared.sorting_conditioning import TASK
+            self._model_task_nums = {"1"}
+            self._TASK_PROMPT_BY_NUM = {"1": TASK}
+            self._keyboard_task_mapping["1"] = TASK
+            self._keyboard_task_mapping.pop("2", None)
         if self._task_cycle is not None:
             self._TASK_PROMPT_BY_NUM = dict(self._BOTTLE_PROMPTS)
             self._model_task_nums = set(self._BOTTLE_PROMPTS)
@@ -270,6 +278,15 @@ class Runtime:
             "latest_action": list(latest_action) if latest_action is not None else [],
             "recording": self._recording_status(),
         }
+        sorting = getattr(self, "_sorting_control", None)
+        if sorting is not None:
+            target = sorting.target
+            payload["sorting_target"] = {
+                "state": sorting.state, "latency_ms": sorting.latency_ms,
+                "description": target.description if target else None,
+                "destination_bin": target.destination_bin if target else None,
+                "requires_two_arms": target.requires_two_arms if target else None,
+            }
         if getattr(self, "_recording_paused", False):
             payload["mode"] = "paused"
         try:
@@ -333,6 +350,9 @@ class Runtime:
         """Hold the last commanded pose, without home, sleep or torque-off commands."""
         self._recording_hold.set()
         self._pending_task = None
+        sorting = getattr(self, "_sorting_control", None)
+        if sorting is not None:
+            sorting.suspend()
         if getattr(self, "_task_cycle", None) is not None:
             self._task_cycle.stable_since = None
         self._recording_paused = True
@@ -381,6 +401,9 @@ class Runtime:
 
     def _enter_waiting(self) -> None:
         self._pending_task = None
+        sorting = getattr(self, "_sorting_control", None)
+        if sorting is not None:
+            sorting.reset()
         if getattr(self, "_task_cycle", None) is not None:
             self._task_cycle.reset()
         self._is_waiting_for_task = True
@@ -572,6 +595,9 @@ class Runtime:
             self._recording_command_error = "Recording paused the robot; use Resume execution first"
             self._publish_runtime_state(mode="paused")
             return
+        sorting = getattr(self, "_sorting_control", None)
+        if sorting is not None:
+            sorting.reset()
         cycle = getattr(self, "_task_cycle", None)
         if cycle is not None:
             if task_num in self._model_task_nums:
@@ -774,7 +800,22 @@ class Runtime:
             return
         self._apply_pending_inference_settings()
         step_started = time.monotonic()
-        observation = self._environment.get_observation()
+        sorting = getattr(self, "_sorting_control", None)
+        refresh = False
+        target = None
+        if sorting is not None:
+            generation = sorting.generation
+            target = sorting.observe(self._environment.sorting_snapshot)
+            refresh = sorting.generation != generation
+            if refresh:
+                self._policy.reset()
+            status = (sorting.state, sorting.generation, sorting.latency_ms)
+            if status != getattr(self, "_last_sorting_status", None):
+                self._last_sorting_status = status
+                self._publish_runtime_state(mode="sorting_wait" if target is None else "policy")
+            if target is None:
+                return
+        observation = (self._environment.refresh_observation() if refresh else self._environment.get_observation())
         if self._advance_home_cycle(observation):
             return
         observation_done = time.monotonic()
@@ -790,7 +831,7 @@ class Runtime:
         assert self._current_task is not None, "_current_task must be set before calling _step()"
         observation_with_task = {
             **observation,
-            'task': self._current_task.get('task_name'),
+            'task': target.prompt() if target is not None else self._current_task.get('task_name'),
             **{key: self._current_task[key] for key in METADATA_KEYS if key in self._current_task},
         }
 
