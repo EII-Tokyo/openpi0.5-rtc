@@ -39,6 +39,29 @@ def parse_update(payload, *, max_chars=1200):
     return MemoryUpdate(decode_memory(encode_memory(state), max_chars=max_chars))
 
 
+def _unique_json_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('Duplicate key in high-level final answer')
+        obj[key] = value
+    return obj
+
+
+def _final_answer_payload(response):
+    messages = [
+        item for item in response.get('output', [])
+        if item.get('type') == 'message' and item.get('phase') == 'final_answer'
+    ]
+    if len(messages) != 1:
+        raise ValueError('Expected exactly one high-level final_answer message')
+    content = messages[0].get('content', [])
+    if not content or any(block.get('type') != 'output_text' for block in content):
+        raise ValueError('Expected JSON text in the high-level final answer')
+    text = ''.join(block['text'] for block in content)
+    return json.loads(text, object_pairs_hook=_unique_json_object)
+
+
 def image_uint8(image):
     a = np.asarray(image)
     if a.ndim == 3 and a.shape[0] == 3 and a.shape[-1] != 3:
@@ -138,9 +161,7 @@ class GptMemoryBackend:
                 record.update(known_cost_usd=self.cost_from_usage(self.last_usage), cost_status='computed')
             if result.get('status') != 'completed':
                 raise RuntimeError('Incomplete high-level reply')
-            text = ''.join(b['text'] for item in result.get('output', [])
-                           for b in item.get('content', []) if b.get('type') == 'output_text')
-            payload = json.loads(text)
+            payload = _final_answer_payload(result)
             update = parse_update(payload)
             record.update(status='completed', prediction=payload)
         except Exception as error:

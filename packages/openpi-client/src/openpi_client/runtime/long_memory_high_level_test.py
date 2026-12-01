@@ -30,13 +30,18 @@ def images(value=3):
     return {c: np.full((9, 11, 3), value + i, np.uint8) for i, c in enumerate(CAMERAS)}
 
 
-def result(value):
+def message(phase, text):
+    return {'type': 'message', 'role': 'assistant', 'phase': phase,
+            'content': [{'type': 'output_text', 'text': text}]}
+
+
+def result(value, *, output=None):
     return json.dumps({'id': 'fake-response', 'model': 'gpt-6.2-sol', 'status': 'completed',
                        'usage': {'input_tokens': 100, 'output_tokens': 20},
-                       'output': [{'content': [{'type': 'output_text', 'text': json.dumps(value)}]}]}).encode()
+                       'output': [message('final_answer', json.dumps(value))] if output is None else output}).encode()
 
 
-def fake_dispatch(monkeypatch, value, before=None):
+def fake_dispatch(monkeypatch, value, before=None, *, output=None):
     sent = []
     def open_(request, **kwargs):
         sent.append(request)
@@ -45,7 +50,7 @@ def fake_dispatch(monkeypatch, value, before=None):
         response = Mock()
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
-        response.read.return_value = result(value)
+        response.read.return_value = result(value, output=output)
         return response
     monkeypatch.setattr('urllib.request.urlopen', open_)
     return sent
@@ -83,6 +88,33 @@ def test_request_is_archived_before_dispatch_and_uses_only_latest_four_original_
     assert 'mock-secret-never-persist' not in ''.join(p.read_text() for p in tmp_path.rglob('*.json'))
     backend.record_outcome(update, applied=True, reason='applied')
     assert json.loads((Path(update.archive_directory)/'application.json').read_text())['applied']
+
+
+def test_reads_final_answer_and_archives_all_response_bytes(tmp_path, monkeypatch):
+    expected = payload()
+    output = [message('commentary', 'non-JSON intermediate text'),
+              message('final_answer', json.dumps(expected))]
+    fake_dispatch(monkeypatch, expected, output=output)
+    backend = GptMemoryBackend(api_key='mock', archive_root=tmp_path)
+    update = backend(**STAMP, task='goal', memory=MemoryState(), frames=[(0, images())])
+    assert update.state == parse_update(expected).state
+    assert (Path(update.archive_directory) / 'response.json').read_bytes() == result(expected, output=output)
+
+
+@pytest.mark.parametrize('output', [
+    [message('commentary', json.dumps(payload()))],
+    [message(None, json.dumps(payload()))],
+    [message('final_answer', json.dumps(payload()))] * 2,
+    [message('final_answer', '{"bottle_description":"","memory":"","current_task_index":1,"current_task_index":2}')],
+])
+def test_missing_or_ambiguous_final_answer_is_archived_and_rejected(tmp_path, monkeypatch, output):
+    fake_dispatch(monkeypatch, payload(), output=output)
+    backend = GptMemoryBackend(api_key='mock', archive_root=tmp_path)
+    with pytest.raises(ValueError):
+        backend(**STAMP, task='goal', memory=MemoryState(), frames=[(0, images())])
+    archived = next(tmp_path.rglob('response.json'))
+    assert archived.read_bytes() == result(payload(), output=output)
+    assert json.loads(archived.with_name('application.json').read_text())['applied'] is False
 
 
 def test_archive_failure_blocks_paid_dispatch(tmp_path, monkeypatch):
