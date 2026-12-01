@@ -222,6 +222,7 @@ class ResizeImages(DataTransformFn):
         tips = data.pop("nozzle_tips", None)
         if self.nozzle_conditioning and tips is not None:
             memory = decode_memory(str(data["long_memory"]))
+            # Drop the marks and the pixels together. Both tokenizer lines depend on these pixels.
             if memory.current_task != INSERT_AND_RINSE or (
                 self.nozzle_dropout_probability > 0 and random.random() < self.nozzle_dropout_probability
             ):
@@ -352,7 +353,15 @@ class TokenizePrompt(DataTransformFn):
             from openpi.shared.completed_step_memory import INSERT_AND_RINSE, validate_rinse_memory
             parsed_memory = decode_memory(str(memory), max_chars=self.long_memory.max_memory_chars)
             validate_rinse_memory(parsed_memory.current_task, parsed_memory.memory)
-            tube_color = re.search(r"\b(pink|blue) tube\b", prompt, re.IGNORECASE) if self.colored_tube_task_prompts else None
+            tube_color = None
+            if self.colored_tube_task_prompts:
+                tube_color = re.search(r"\b(pink|blue) tube\b", prompt, re.IGNORECASE)
+                if tube_color:
+                    metadata["tube_description"] = tube_color.group(0).capitalize()
+                elif "fixed rinse nozzle" in prompt.lower():
+                    metadata["tube_description"] = "Fixed rinse nozzle"
+                else:
+                    metadata["tube_description"] = "Rinse nozzle"
             if tube_color:
                 from openpi.shared.completed_step_memory import COMPLETED_FACTS, WITHDRAW_BOTTLE
                 from openpi.shared.long_memory import encode_memory

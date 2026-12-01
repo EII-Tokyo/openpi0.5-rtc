@@ -33,6 +33,7 @@ class PaligemmaTokenizer:
         camera_low_position=None,
         long_memory: str | None = None,
         nozzle_tip_pixels: tuple[tuple[int, int], tuple[int, int]] | None = None,
+        tube_description: str | None = None,
         joint_position_history=None,
         joint_history_settings=None,
         insert_action_quality: str | None = None,
@@ -40,6 +41,8 @@ class PaligemmaTokenizer:
         cleaned_text = prompt.strip().replace("_", " ").replace("\n", " ")
         cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
         cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
+        if tube_description:
+            cleaned_text += f"\nTube description: {tube_description}"
         if nozzle_tip_pixels is not None:
             (high_x, high_y), (low_x, low_y) = nozzle_tip_pixels
             cleaned_text += "\nNozzle tip: Circled in both camera images"
