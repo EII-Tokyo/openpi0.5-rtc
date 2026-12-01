@@ -15,8 +15,8 @@ def payload(decision, **kwargs):
     return {**dict.fromkeys(PROPERTIES, ""), "decision": decision, "requires_two_arms": False, **kwargs}
 
 
-def selection(description="The green labeled bottle beside the clear bottle", **overrides):
-    return payload("select", **({
+def selection(description="The green labeled bottle beside the clear bottle", *, decision="select", **overrides):
+    return payload(decision, **({
         "target_description": description, "target_description_zh": "透明瓶旁边带绿色标签的塑料瓶",
         "object_class": "pet_cap_or_label",
         "destination_bin": "left", "pickup_arm": "right",
@@ -103,13 +103,50 @@ def test_uncertain_keeps_identity_and_stale_reply_cannot_select():
     assert cycle.backend.outcome.call_args.args[1] is False
     reply(tasks[1], selection())
     target = cycle.observe(lambda: frame(12), now=6)
+    generation = cycle.generation
     reply(tasks[2], payload("uncertain"))
-    assert cycle.observe(lambda: frame(13), now=9) is None
-    assert cycle.target == target
-    reply(tasks[3], payload("continue"))
-    assert cycle.observe(lambda: frame(14), now=10) == target
+    assert cycle.observe(lambda: frame(13), now=9) == target
+    assert cycle.generation == generation
+    tasks[3][0].set_exception(TimeoutError())
+    assert cycle.observe(lambda: frame(14), now=12) == target
+    assert cycle.generation == generation
     with pytest.raises(ValueError):
         parse_decision(payload("placed"))
+
+
+def test_route_different_held_object_and_then_choose_next_target():
+    cycle, tasks = cycle_fixture()
+    cycle.observe(lambda: frame(10), now=0)
+    reply(tasks[0], selection())
+    initial = cycle.observe(lambda: frame(11), now=3)
+    assert initial.destination_bin == "left"
+    generation = cycle.generation
+    held_can = selection(
+        "The silver can held by the right gripper", decision="route",
+        target_description_zh="右夹爪夹住的银色易拉罐",
+        object_class="drink_can", destination_bin="right",
+        evidence="The right wrist view shows the gripper closed around a silver drink can.",
+    )
+    with pytest.raises(ValueError, match="visible evidence"):
+        parse_decision({**held_can, "evidence": ""})
+    reply(tasks[1], held_can)
+    routed = cycle.observe(lambda: frame(12), now=6)
+    assert routed.destination_bin == "right"
+    assert routed.process == "Release the container into the right bin with the right arm."
+    assert cycle.generation == generation + 1 and cycle.previous is None
+    reply(tasks[2], payload("placed", evidence="The silver can dropped from the right gripper into the right bin."))
+    assert cycle.observe(lambda: frame(13), now=7) is None
+    assert tasks[3][1]["previous"] == routed
+
+
+def test_camera_failure_can_still_hold_an_active_target():
+    cycle, tasks = cycle_fixture()
+    cycle.observe(lambda: frame(10), now=0)
+    reply(tasks[0], selection())
+    assert cycle.observe(lambda: frame(11), now=3) is not None
+    reply(tasks[1], payload("continue"))
+    assert cycle.observe(lambda: ({}, {}), now=6) is None
+    assert not cycle.allowed
 
 
 def test_sol_request_can_be_reconstructed_before_dispatch(tmp_path, monkeypatch):
