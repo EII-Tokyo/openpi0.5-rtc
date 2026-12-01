@@ -176,9 +176,11 @@ class SolSortingBackend:
 
 class SortingCycle:
     """Gate action execution on a locked target and one successful placement per cycle."""
-    def __init__(self, backend, *, interval=3.0):
+    def __init__(self, backend, *, interval=3.0, checkpoint_step=None, session_id=None):
         self.backend = backend
         self.interval = interval
+        self.checkpoint_step = checkpoint_step
+        self.session_id = session_id
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sorting-sol")
         self.pending = None
         self.epoch = self.seq = self.generation = 0

@@ -90,7 +90,10 @@ def main(args: Args) -> None:
                 or set(video_input["camera_keys"]) != set(CAMERAS)
                 or video_input["num_frames"] != 1 or video_input["mosaic"] is not None):
             raise ValueError("Sorting Sol requires the four-camera single-frame sorting checkpoint")
-        sorting_control = SortingCycle(SolSortingBackend())
+        backend = SolSortingBackend()
+        sorting_control = SortingCycle(
+            backend, checkpoint_step=video_input["checkpoint_step"], session_id=backend.archive.session,
+        )
 
     if args.latency_diagnostics:
         from openpi.robot.aloha_real import latency_diagnostics

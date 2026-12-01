@@ -64,6 +64,7 @@ class Runtime:
         self._environment = environment
         self._policy = policy
         self._sorting_control = sorting_control
+        self._last_sorting_prompt = None
         self._subscribers = subscribers
         self._control_samples = deque(maxlen=500)
         self._last_control_tick = None
@@ -281,8 +282,10 @@ class Runtime:
         sorting = getattr(self, "_sorting_control", None)
         if sorting is not None:
             target = sorting.target
+            payload["inference_prompt"] = self._last_sorting_prompt
             payload["sorting_target"] = {
                 "state": sorting.state, "latency_ms": sorting.latency_ms,
+                "session_id": sorting.session_id, "checkpoint_step": sorting.checkpoint_step,
                 "description": target.description if target else None,
                 "destination_bin": target.destination_bin if target else None,
                 "requires_two_arms": target.requires_two_arms if target else None,
@@ -598,6 +601,7 @@ class Runtime:
         sorting = getattr(self, "_sorting_control", None)
         if sorting is not None:
             sorting.reset()
+            self._last_sorting_prompt = None
         cycle = getattr(self, "_task_cycle", None)
         if cycle is not None:
             if task_num in self._model_task_nums:
@@ -837,6 +841,8 @@ class Runtime:
 
         infer_started = time.monotonic()
         action = self._policy.infer(observation_with_task)
+        if sorting is not None:
+            self._last_sorting_prompt = self._policy.inference_prompt or self._last_sorting_prompt
         if getattr(self, "_task_cycle", None) is not None:
             try:
                 self._task_cycle.observe_phase(action.get("task_phase"))
