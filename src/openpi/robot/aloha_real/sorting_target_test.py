@@ -17,7 +17,8 @@ def payload(decision, **kwargs):
 
 def selection(description="The green labeled bottle beside the clear bottle", **overrides):
     return payload("select", **({
-        "target_description": description, "object_class": "pet_cap_or_label",
+        "target_description": description, "target_description_zh": "透明瓶旁边带绿色标签的塑料瓶",
+        "object_class": "pet_cap_or_label",
         "destination_bin": "left", "pickup_arm": "right",
     } | overrides))
 
@@ -64,6 +65,17 @@ def test_two_arm_relay_requires_valid_protocol():
         parse_decision(selection(requires_two_arms=True))
     _, target = parse_decision(selection(requires_two_arms=True, relay_mode="table"))
     assert "pick it up with the left arm" in target.process
+
+
+def test_chinese_description_is_required_and_only_used_for_display():
+    _, target = parse_decision(selection())
+    assert target.description_zh == "透明瓶旁边带绿色标签的塑料瓶"
+    assert target.description in target.prompt()
+    assert target.description_zh not in target.prompt()
+    with pytest.raises(ValueError, match="Chinese"):
+        parse_decision(selection(target_description_zh=""))
+    with pytest.raises(ValueError):
+        parse_decision(payload("continue", target_description_zh="旧目标"))
 
 
 def test_lock_confirm_then_select_next_on_fresh_frame():

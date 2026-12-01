@@ -287,6 +287,7 @@ class Runtime:
                 "state": sorting.state, "latency_ms": sorting.latency_ms,
                 "session_id": sorting.session_id, "checkpoint_step": sorting.checkpoint_step,
                 "description": target.description if target else None,
+                "description_zh": target.description_zh if target else None,
                 "destination_bin": target.destination_bin if target else None,
                 "requires_two_arms": target.requires_two_arms if target else None,
             }
