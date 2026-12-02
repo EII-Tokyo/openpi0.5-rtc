@@ -416,6 +416,34 @@ class IterableTransformedDataset(IterableDataset[T_co]):
         return len(self._dataset)
 
 
+def unscrew_tail_mask(episodes, labels, count: int) -> np.ndarray:
+    """Mark the final starts in each contiguous human-annotated unscrew segment."""
+    from openpi.shared.completed_step_memory import SUBTASKS
+    from openpi.shared.long_memory import parse_annotation
+
+    if count < 0:
+        raise ValueError("Unscrew tail exclusion must be nonnegative")
+    if len(episodes) != len(labels):
+        raise ValueError("Episode indices and subtask labels must align")
+    stage = next(stage for stage in SUBTASKS if stage["id"] == "uncap")
+    names = {stage["current_task"], *stage["aliases"]}
+    excluded = np.zeros(len(episodes), dtype=bool)
+    if not count:
+        return excluded
+    start = None
+    for i, (episode, label) in enumerate(zip(episodes, labels, strict=True)):
+        annotation = parse_annotation(label)
+        unscrew = annotation is not None and annotation[1] in names
+        if start is not None and (not unscrew or episode != episodes[i - 1]):
+            excluded[max(start, i - count):i] = True
+            start = None
+        if unscrew and start is None:
+            start = i
+    if start is not None:
+        excluded[max(start, len(episodes) - count):] = True
+    return excluded
+
+
 def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_horizon: int) -> Dataset:
     """Create a dataset for training."""
     repo_ids = data_config.repo_ids
@@ -433,6 +461,14 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             for ds in raw_dataset._datasets
         ])
         trainable_mask &= episode_mask
+    tail_exclusion = data_config.unscrew_tail_start_exclusion
+    if tail_exclusion:
+        allowed_starts = {}
+        for base in raw_dataset._datasets:
+            if base.repo_id not in allowed_starts:
+                table = base.hf_dataset
+                allowed_starts[base.repo_id] = ~unscrew_tail_mask(table["episode_index"], table["subtask"], tail_exclusion)
+        trainable_mask &= np.concatenate([allowed_starts[base.repo_id] for base in raw_dataset._datasets])
     transform_pipeline = data_config.transform_pipeline
     if transform_pipeline.high_camera_mosaic is not None:
         dataset = HighCameraMosaicDataset(
@@ -455,7 +491,14 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             settings=transform_pipeline.joint_position_history, trainable_mask=trainable_mask)
     if transform_pipeline.long_memory is not None:
         from openpi.data.long_memory import LongMemoryDataset
-        dataset = LongMemoryDataset(dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory)
+        dataset = LongMemoryDataset(
+            dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory,
+            allowed_starts=trainable_mask if tail_exclusion else None,
+        )
+    if tail_exclusion:
+        return torch.utils.data.Subset(dataset, np.flatnonzero(
+            dataset.train_mask if transform_pipeline.long_memory is not None else trainable_mask
+        ).tolist())
     if data_config.train_episode_indices is not None:
         # Preserve original indices inside temporal/history wrappers; expose only eligible training starts.
         dataset = torch.utils.data.Subset(dataset, np.flatnonzero(trainable_mask).tolist())
