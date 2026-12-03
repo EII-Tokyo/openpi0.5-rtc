@@ -28,10 +28,7 @@ def action_loss_mask(index, horizon, episode_end, stage_end, *, mask_padded_acti
     padded = index + offsets >= episode_end
     valid = ~(padded & mask_padded_actions)
     if stage_end < episode_end:
-        if index == stage_end - 1:
-            valid[:] = False
-        else:
-            valid &= offsets < stage_end - index
+        valid &= offsets < stage_end - index
     return valid, padded
 
 

@@ -17,10 +17,7 @@ def test_boundary_examples():
                 index, 50, int(episodes[index]), int(stages[index]), mask_padded_actions=mask_padding,
             )
             targets = index + np.arange(50)
-            if index == 99:
-                assert not valid.any()
-            else:
-                np.testing.assert_array_equal(valid, targets < 100)
+            np.testing.assert_array_equal(valid, targets < 100)
             np.testing.assert_array_equal(padded, targets >= 104)
 
 
@@ -36,7 +33,7 @@ def test_no_crossing_back_to_same_label_or_next_episode():
     ep,stage=segment_ends([0]*6+[1]*4,['a','a','b','b','a','a','a','a','a','a'])
     assert stage.tolist()==[2,2,4,4,6,6,10,10,10,10]
     valid,pad=action_loss_mask(1,5,int(ep[1]),int(stage[1]),mask_padded_actions=False)
-    assert not valid.any() # Returning to a later 'a' must not reactivate its loss.
+    assert valid.tolist() == [True, False, False, False, False]
     assert ep[5]==6
 
 
@@ -209,7 +206,7 @@ def test_unlabeled_starts_supervise_only_their_action_segment():
     repo.position = ""
     repo.actions = repo.states = np.arange(12)[:, None]
     repo.cameras = ()
-    expected = {0: 3, 2: 0, 3: 3, 5: 0, 6: 3, 8: 0, 10: 2, 11: 5}
+    expected = {0: 3, 2: 1, 3: 3, 5: 1, 6: 3, 8: 1, 10: 2, 11: 5}
     for index, count in expected.items():
         sample = repo.sample(index, 5, mask_subtask_boundaries=True)
         assert sample["index"] == index
