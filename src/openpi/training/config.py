@@ -26,7 +26,6 @@ class LeRobotAlohaDataConfig:
     dataset_backend: Literal["lerobot", "parquet"] = "lerobot"
     # None preserves the published dataset; explicit lists select whole training episodes.
     train_episode_indices: dict[str, list[int]] | None = None
-    unscrew_tail_start_exclusion: int = 0
     use_action_loss_mask: bool = False
     mask_subtask_boundaries: bool = True
     train_on_padded_actions: bool = False
@@ -4149,7 +4148,6 @@ _CONFIGS.append(
                 'lyl472324464/rinse-jia-long-turn-over-2026-11-04_turn_over_06-lerobot-with-rinse-with-rinse',
                 'lyl472324464/2026-12-01_full_twist-lj-lerobot-without-rinse',
             ],
-            unscrew_tail_start_exclusion=50,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
                 use_good_bad_action_prompt=False,
@@ -4191,7 +4189,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist39_plus_jia_long_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'unscrew_tail_start_exclusion': 50, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist39_plus_jia_long_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )
@@ -4276,7 +4274,6 @@ _CONFIGS.append(
                 'lyl472324464/2026-12-01_full_twist-lj-lerobot-without-rinse',
                 'lyl472324464/2026-12-02_full_twist-lj-lerobot-without-rinse',
             ],
-            unscrew_tail_start_exclusion=50,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
                 use_good_bad_action_prompt=False,
@@ -4318,7 +4315,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'unscrew_tail_start_exclusion': 50, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )
@@ -4403,7 +4400,6 @@ _CONFIGS.append(
                 'lyl472324464/2026-12-01_full_twist-lj-lerobot-without-rinse',
                 'lyl472324464/2026-12-02_full_twist-lj-lerobot-without-rinse',
             ],
-            unscrew_tail_start_exclusion=0,
             use_action_loss_mask=True,
             mask_subtask_boundaries=True,
             train_on_padded_actions=False,
@@ -4449,7 +4445,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'unscrew_tail_start_exclusion': 0, 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'train_on_padded_actions': False, 'include_episode_tail_starts': True, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'train_on_padded_actions': False, 'include_episode_tail_starts': True, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )

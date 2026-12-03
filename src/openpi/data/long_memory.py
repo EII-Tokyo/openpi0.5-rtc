@@ -11,7 +11,7 @@ from openpi.shared.long_memory import MemoryTimeline, condition_at, encode_memor
 
 
 class LongMemoryDataset:
-    def __init__(self, dataset, *, raw_dataset, settings, allowed_starts=None, frame_eligibility=None):
+    def __init__(self, dataset, *, raw_dataset, settings, frame_eligibility=None):
         self._dataset = dataset
         self.settings = settings
         self.timelines = {}
@@ -54,10 +54,6 @@ class LongMemoryDataset:
             masks.append(mask)
             row_offset += len(episodes)
         self.train_mask = np.concatenate(masks)
-        if allowed_starts is not None:
-            if self.train_mask.shape != allowed_starts.shape:
-                raise ValueError("Training-start mask does not align with raw data")
-            self.train_mask &= allowed_starts
         self.train_indices = np.flatnonzero(self.train_mask)
         if not len(self.train_indices):
             raise ValueError("No eligible training episodes remain after the shared episode split")
