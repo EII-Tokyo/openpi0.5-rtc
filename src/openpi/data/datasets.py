@@ -368,8 +368,11 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         pipeline = data_config.transform_pipeline
         if pipeline.high_camera_mosaic or pipeline.video_memory_num_frames != 1 or pipeline.joint_position_history:
             raise ValueError("The native Parquet reader requires single-frame observations")
-        dataset = ParquetDataset(data_config.repo_ids, pipeline.raw_image_keys, action_horizon,
-                                 mask_subtask_boundaries=data_config.mask_subtask_boundaries)
+        dataset = ParquetDataset(
+            data_config.repo_ids, pipeline.raw_image_keys, action_horizon,
+            mask_subtask_boundaries=data_config.mask_subtask_boundaries,
+            merge_disposal_return=data_config.merge_disposal_return,
+        )
         train_episodes = None
         if data_config.train_episode_indices is not None:
             train_episodes = np.concatenate([

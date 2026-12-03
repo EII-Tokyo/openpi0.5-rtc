@@ -12,6 +12,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
+from openpi.data.merge_return_stages import merge_return_stages
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
@@ -25,7 +26,7 @@ def read_shards(root, directory, columns=None):
 
 
 class ParquetRepo:
-    def __init__(self, root, repo_id, cameras):
+    def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -48,12 +49,26 @@ class ParquetRepo:
             raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
         self.mask_padding = repo_padding_policy(info, table, repo_id)
         self.labels = [subtask_name(raw) for raw in self.hf_dataset["subtask"]]
+        episode_ids = self.hf_dataset["episode_index"]
+        self.stage_end, actual_tail = subtask_bounds(episode_ids, self.labels)
+        if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
+            raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
+        self.merged_return_boundaries = []
+        if merge_disposal_return:
+            # Apply the conditioning change in memory, after validating the pinned source labels.
+            merged_labels, self.merged_return_boundaries = merge_return_stages(episode_ids, self.labels)
+            annotations = self.hf_dataset["subtask"].copy()
+            for _, start, _, end, label in self.merged_return_boundaries:
+                for index in range(start, end):
+                    payload = json.loads(annotations[index])
+                    payload["subtask"] = label
+                    annotations[index] = json.dumps(payload, ensure_ascii=False)
+            self.hf_dataset["subtask"] = annotations
+            self.labels = merged_labels
+            self.stage_end, _ = subtask_bounds(episode_ids, self.labels)
         has_subtask = np.asarray(self.labels, dtype=bool)
         next_unlabeled = np.where(has_subtask, len(table), np.arange(len(table)))
         self.next_unlabeled = np.minimum.accumulate(next_unlabeled[::-1])[::-1]
-        self.stage_end, actual_tail = subtask_bounds(self.hf_dataset["episode_index"], self.labels)
-        if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
-            raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
         task_table = pq.read_table(self.root / "meta/tasks.parquet")
         task_columns = task_table.to_pydict()
         task_text = task_columns.get("task", task_columns.get("__index_level_0__"))
@@ -144,11 +159,14 @@ class ParquetRepo:
 class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
-    def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True):
+    def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
-        unique = {repo: ParquetRepo(root, repo, cameras) for repo in dict.fromkeys(repo_ids)}
+        unique = {
+            repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return)
+            for repo in dict.fromkeys(repo_ids)
+        }
         self._datasets = [unique[repo] for repo in repo_ids]
         self.ends = np.cumsum([len(repo) for repo in self._datasets])
         self.horizon = horizon
