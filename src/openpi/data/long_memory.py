@@ -1,4 +1,4 @@
-"""Join annotation-derived causal memory to the ACTUAL returned LeRobot sample."""
+"""Join annotation-derived causal memory to the returned dataset sample."""
 
 import random
 import dataclasses
@@ -11,8 +11,9 @@ from openpi.shared.long_memory import MemoryTimeline, condition_at, encode_memor
 
 
 class LongMemoryDataset:
-    def __init__(self, dataset, *, raw_dataset, settings, frame_eligibility=None):
+    def __init__(self, dataset, *, raw_dataset, settings, legacy_start_mask=None):
         self._dataset = dataset
+        self._legacy_reader = legacy_start_mask is not None
         self.settings = settings
         self.timelines = {}
         cache=json.loads(Path(settings.summary_cache_path).read_text())
@@ -26,20 +27,16 @@ class LongMemoryDataset:
         bases = getattr(raw_dataset, "_datasets", [raw_dataset])
         self.repo_ids = [base.repo_id for base in bases]
         row_offset = 0
-        if frame_eligibility is not None and len(frame_eligibility) != sum(len(b.hf_dataset["episode_index"]) for b in bases):
-            raise ValueError("Frame eligibility must align with every weighted source row")
+        if self._legacy_reader and len(legacy_start_mask) != len(raw_dataset):
+            raise ValueError("Legacy start mask must align with every weighted source row")
         for dataset_index, base in enumerate(bases):
             table = base.hf_dataset
             episodes = np.asarray(table["episode_index"], dtype=np.int64)
-            times = np.asarray(table["timestamp"], dtype=float)
-            labels = list(table["subtask"])
-            if frame_eligibility is not None:
-                eligible = np.asarray(frame_eligibility[row_offset:row_offset + len(episodes)], dtype=bool)
-            elif "is_for_training" in table.column_names:
-                eligible = np.asarray(table["is_for_training"], dtype=bool)
-            else:
-                eligible = np.ones(len(episodes), dtype=bool)
-            mask = eligible & np.asarray([parse_annotation(label) is not None for label in labels], dtype=bool)
+            mask = np.ones(len(episodes), dtype=bool)
+            if self._legacy_reader:
+                stop = row_offset + len(episodes)
+                mask &= legacy_start_mask[row_offset:stop]
+                mask &= np.asarray([parse_annotation(label) is not None for label in table["subtask"]], dtype=bool)
             # Consecutive runs, not episode ID alone, protect against malformed concatenations.
             boundaries = np.r_[0, np.flatnonzero(np.diff(episodes)) + 1, len(episodes)]
             for start, end in zip(boundaries[:-1], boundaries[1:], strict=True):
@@ -78,11 +75,18 @@ class LongMemoryDataset:
             raise ValueError('This EP has no verified summary labels; prepare its cache before training')
         clean=self.timelines[key].at(time_s)
         # The instruction is this frame's actual annotation, independent of memory corruption.
-        fields=parse_annotation(sample['subtask'])
-        if fields is None:raise ValueError('Sample has no annotated current task')
-        from openpi.shared.completed_step_memory import normalize_subtask
-        task=normalize_subtask(fields[1],return_context=self.timelines[key].context_at(time_s))
-        clean=dataclasses.replace(clean,bottle_description=fields[0] or clean.bottle_description,current_task=task)
+        fields = parse_annotation(sample["subtask"])
+        if fields is None:
+            if self._legacy_reader:
+                raise ValueError("Sample has no annotated current task")
+            clean = dataclasses.replace(clean, current_task="")
+        else:
+            from openpi.shared.completed_step_memory import normalize_subtask
+
+            description, subtask = fields
+            task = normalize_subtask(subtask, return_context=self.timelines[key].context_at(time_s))
+            clean = dataclasses.replace(clean, bottle_description=description or clean.bottle_description,
+                                        current_task=task)
         clean,memory,augmentation=memory_augmentation(self.timelines[key],time_s,self.settings,training=True,rng=random,clean=clean)
         sample['long_memory_before_augmentation']=encode_memory(clean)
         sample['memory_augmentation']=augmentation

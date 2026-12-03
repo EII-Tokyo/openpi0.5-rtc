@@ -108,7 +108,7 @@ def test_repack_and_aloha_preserve_full_vector():
     assert np.array_equal(Observation.from_dict(batch).action_loss_mask,mask[None])
 
 
-def test_tail_restoration_keeps_split_and_missing_label_filters(tmp_path):
+def test_long_memory_keeps_unlabeled_and_tail_starts_in_training_episodes(tmp_path):
     import json
     from openpi.data.long_memory import LongMemoryDataset
     from openpi.shared.long_memory import episode_split
@@ -124,11 +124,55 @@ def test_tail_restoration_keeps_split_and_missing_label_filters(tmp_path):
         subtask=[json.dumps({'bottle_description':'bottle','subtask':'Unscrew the bottle cap.'})]*20,
         is_for_training=[False]*20)
     table['subtask'][9]=json.dumps({'subtask':''})
-    cache=tmp_path/'cache.json';cache.write_text(json.dumps({'schema_version':2,'task_catalog_version':TASK_CATALOG_VERSION,'episodes':{}}))
-    settings=types.SimpleNamespace(summary_cache_path=str(cache),split_seed=20261119)
-    raw=types.SimpleNamespace(_datasets=[types.SimpleNamespace(repo_id=repo,hf_dataset=table)])
-    override=np.ones(20,bool)
-    ds=LongMemoryDataset(list(range(20)),raw_dataset=raw,settings=settings,frame_eligibility=override)
-    assert ds.train_mask.tolist()==[True]*9+[False]*11
-    with pytest.raises(ValueError,match='align'):
-        LongMemoryDataset(list(range(20)),raw_dataset=raw,settings=settings,frame_eligibility=np.ones(19,bool))
+    cache = tmp_path / "cache.json"
+    state = {"bottle_description": "bottle", "memory": "", "current_task": "Unscrew the bottle cap."}
+    cache.write_text(json.dumps({
+        "schema_version": 2,
+        "task_catalog_version": TASK_CATALOG_VERSION,
+        "episodes": {repo: {str(train_ep): [
+            {"observed_through_s": 0, "state": state, "completed_records": []},
+        ]}},
+    }))
+    settings = types.SimpleNamespace(
+        summary_cache_path=str(cache), split_seed=20261119,
+        memory_dropout_probability=0., subtask_dropout_probability=0., bottle_description_dropout_probability=0.,
+    )
+    samples = [{key: values[i] for key, values in table.items()} | {"index": i} for i in range(20)]
+    class RawDataset(list):
+        pass
+
+    raw = RawDataset(samples)
+    raw._datasets = [types.SimpleNamespace(repo_id=repo, hf_dataset=table)]
+    ds = LongMemoryDataset(samples, raw_dataset=raw, settings=settings)
+    assert ds.train_mask.tolist() == [True] * 10 + [False] * 10
+    result = ds[9]
+    assert result["index"] == 9
+    assert json.loads(result["long_memory"]) == state | {"current_task": ""}
+    legacy = LongMemoryDataset(samples, raw_dataset=raw, settings=settings,
+                               legacy_start_mask=np.ones(20, dtype=bool))
+    assert legacy.train_mask.tolist() == [True] * 9 + [False] * 11
+
+
+def test_unlabeled_starts_supervise_only_their_action_segment():
+    from openpi.data.parquet_dataset import ParquetRepo
+    from openpi.data.parquet_schema import subtask_bounds
+
+    repo = object.__new__(ParquetRepo)
+    repo.labels = ["unscrew"] * 3 + [""] * 3 + ["dispose"] * 3 + [""] * 3
+    repo.hf_dataset = dict(episode_index=np.zeros(12, dtype=int), frame_index=np.arange(12),
+                           timestamp=np.arange(12), subtask=repo.labels, task_index=np.zeros(12, dtype=int))
+    repo.episodes = {0: {"dataset_to_index": 12}}
+    repo.stage_end, _ = subtask_bounds(repo.hf_dataset["episode_index"], repo.labels)
+    has_subtask = np.asarray(repo.labels, dtype=bool)
+    repo.next_unlabeled = np.minimum.accumulate(np.where(has_subtask, 12, np.arange(12))[::-1])[::-1]
+    repo.mask_padding = np.array([True] * 11 + [False])
+    repo.tasks = {0: "Twist off the bottle cap."}
+    repo.position = ""
+    repo.actions = repo.states = np.arange(12)[:, None]
+    repo.cameras = ()
+    expected = {0: 2, 3: 2, 5: 0, 6: 2, 10: 2, 11: 5}
+    for index, count in expected.items():
+        sample = repo.sample(index, 5, mask_subtask_boundaries=True)
+        assert sample["index"] == index
+        assert sample["action_loss_mask"].tolist() == [True] * count + [False] * (5 - count)
+        assert sample["action"].ravel().tolist() == [min(i, 11) for i in range(index, index + 5)]

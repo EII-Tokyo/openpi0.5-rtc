@@ -432,17 +432,19 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             raise ValueError("The native Parquet reader requires single-frame observations")
         dataset = ParquetDataset(data_config.repo_ids, pipeline.raw_image_keys, action_horizon,
                                  mask_subtask_boundaries=data_config.mask_subtask_boundaries)
-        eligible = np.concatenate([
-            repo.eligible & training_episode_mask(repo.repo_id, repo.hf_dataset["episode_index"],
-                                                  data_config.train_episode_indices)
-            if data_config.train_episode_indices is not None else repo.eligible
-            for repo in dataset._datasets
-        ])
+        train_episodes = None
+        if data_config.train_episode_indices is not None:
+            train_episodes = np.concatenate([
+                training_episode_mask(repo.repo_id, repo.hf_dataset["episode_index"],
+                                      data_config.train_episode_indices)
+                for repo in dataset._datasets
+            ])
         if pipeline.long_memory is not None:
-            dataset = LongMemoryDataset(dataset, raw_dataset=dataset, settings=pipeline.long_memory,
-                                        frame_eligibility=eligible)
-            eligible = dataset.train_mask
-        return torch.utils.data.Subset(dataset, np.flatnonzero(eligible))
+            dataset = LongMemoryDataset(dataset, raw_dataset=dataset, settings=pipeline.long_memory)
+            train_episodes = dataset.train_mask if train_episodes is None else train_episodes & dataset.train_mask
+        if train_episodes is not None:
+            return torch.utils.data.Subset(dataset, np.flatnonzero(train_episodes))
+        return dataset
 
     _load_legacy_reader()
     if data_config.include_episode_tail_starts and not data_config.use_action_loss_mask:
@@ -494,7 +496,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         from openpi.data.long_memory import LongMemoryDataset
         dataset = LongMemoryDataset(
             dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory,
-            frame_eligibility=trainable_mask if data_config.include_episode_tail_starts else None,
+            legacy_start_mask=trainable_mask,
         )
     if data_config.train_episode_indices is not None:
         # Preserve original indices inside temporal/history wrappers; expose only eligible training starts.
