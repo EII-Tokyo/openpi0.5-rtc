@@ -502,8 +502,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     if data_config.use_action_loss_mask:
         from openpi.data.action_loss_mask import ActionLossMaskDataset
         dataset = ActionLossMaskDataset(dataset, raw_dataset, action_horizon,
-            mask_subtask_boundaries=data_config.mask_subtask_boundaries,
-            train_on_padding=data_config.train_on_padded_actions)
+            mask_subtask_boundaries=data_config.mask_subtask_boundaries)
     return dataset
 
 

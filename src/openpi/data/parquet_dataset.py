@@ -11,6 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from PIL import Image
 
+from openpi.data.action_loss_mask import action_loss_mask
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50, subtask_bounds, subtask_name
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
 
@@ -40,14 +41,15 @@ class ParquetRepo:
         self.states = np.asarray(table["observation.state"].to_pylist(), dtype=np.float32)
         if not np.array_equal(table["index"].to_numpy(), np.arange(len(table))):
             raise ValueError(f"{repo_id}: invalid dense row indices")
-        self.mask_padding = np.asarray(table[MASK_PADDED_ACTIONS].to_numpy(), dtype=bool)
+        for column in (MASK_PADDED_ACTIONS, SUBTASK_LAST_50):
+            if table[column].type != pa.bool_() or table[column].null_count:
+                raise ValueError(f"{repo_id}: {column} must contain one boolean per row")
+        self.mask_padding = table[MASK_PADDED_ACTIONS].to_numpy()
         self.labels = [subtask_name(raw) for raw in self.hf_dataset["subtask"]]
         self.eligible = np.asarray(self.labels, dtype=bool)
         next_unlabeled = np.where(self.eligible, len(table), np.arange(len(table)))
         self.next_unlabeled = np.minimum.accumulate(next_unlabeled[::-1])[::-1]
         self.stage_end, actual_tail = subtask_bounds(self.hf_dataset["episode_index"], self.labels)
-        if any(table[key].null_count for key in (MASK_PADDED_ACTIONS, SUBTASK_LAST_50)):
-            raise ValueError(f"{repo_id}: null mask fields")
         if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
             raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
         task_table = pq.read_table(self.root / "meta/tasks.parquet")
@@ -119,13 +121,12 @@ class ParquetRepo:
         episode = self.episodes[episode_id]
         end = episode["dataset_to_index"]
         targets = index + np.arange(horizon)
-        padded = targets >= end
-        valid = ~(padded & self.mask_padding[index])
+        stage_end = int(self.stage_end[index]) if mask_subtask_boundaries else end
+        valid, padded = action_loss_mask(
+            index, horizon, end, stage_end, mask_padded_actions=self.mask_padding[index],
+        )
         if self.next_unlabeled[index] < end:
             valid &= targets < self.next_unlabeled[index]
-        stage_end = self.stage_end[index]
-        if mask_subtask_boundaries and stage_end < end:
-            valid &= targets < stage_end - 1
         result = {key: rows[key][index] for key in ("episode_index", "frame_index", "timestamp", "subtask")}
         result.update(index=index, action=self.actions[np.minimum(targets, end - 1)],
                       action_loss_mask=valid, action_is_pad=padded,

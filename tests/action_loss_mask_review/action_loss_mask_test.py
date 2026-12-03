@@ -12,7 +12,7 @@ from openpi.data.transforms import AlohaInputs, RepackTransform
 def test_boundary_examples():
     ep, stage = segment_ends([0]*150, ['unscrew']*100+['dispose']*50)
     for i, expected in [(99,0),(75,24),(50,49),(49,50)]:
-        valid,pad=action_loss_mask(i,50,int(ep[i]),int(stage[i]),train_on_padding=False)
+        valid,pad=action_loss_mask(i,50,int(ep[i]),int(stage[i]),mask_padded_actions=True)
         assert valid.sum()==expected
         assert np.array_equal(valid,np.arange(50)<expected)
         assert not pad.any()
@@ -21,7 +21,7 @@ def test_boundary_examples():
 @pytest.mark.parametrize('learn_static',[False,True])
 def test_every_ep_tail_frame(learn_static):
     for i in range(50,100):
-        valid,pad=action_loss_mask(i,50,100,100,train_on_padding=learn_static)
+        valid,pad=action_loss_mask(i,50,100,100,mask_padded_actions=not learn_static)
         assert pad.sum()==max(0,i+50-100)
         assert valid.sum()==(50 if learn_static else 100-i)
 
@@ -29,26 +29,35 @@ def test_every_ep_tail_frame(learn_static):
 def test_no_crossing_back_to_same_label_or_next_episode():
     ep,stage=segment_ends([0]*6+[1]*4,['a','a','b','b','a','a','a','a','a','a'])
     assert stage.tolist()==[2,2,4,4,6,6,10,10,10,10]
-    valid,pad=action_loss_mask(1,5,int(ep[1]),int(stage[1]),train_on_padding=True)
+    valid,pad=action_loss_mask(1,5,int(ep[1]),int(stage[1]),mask_padded_actions=False)
     assert not valid.any() # Returning to a later 'a' must not reactivate its loss.
     assert ep[5]==6
 
 
 def test_actual_returned_source_index_and_padding_guard():
-    table={'index':list(range(6)),'episode_index':[0]*6}
+    table = {'index': list(range(6)), 'episode_index': [0] * 6,
+             'mask_padded_actions': [True, True, True, True, False, True]}
     class Redirect:
         def __len__(self):return 6
         def __getitem__(self,i):
-            return {'dataset_index':0,'index':5,'action_is_pad':np.array([False,True,True])}
-    raw=types.SimpleNamespace(_datasets=[types.SimpleNamespace(repo_id='fixture',hf_dataset=table)])
-    ds=ActionLossMaskDataset(Redirect(),raw,3,mask_subtask_boundaries=False,train_on_padding=False)
-    assert ds[0]['action_loss_mask'].tolist()==[True,False,False]
+            source_index = 5 - i
+            return {'dataset_index': 0, 'index': source_index, 'action_is_pad': np.arange(3) + source_index >= 6}
+    raw = types.SimpleNamespace(_datasets=[types.SimpleNamespace(repo_id='fixture', hf_dataset=table)])
+    ds = ActionLossMaskDataset(Redirect(), raw, 3, mask_subtask_boundaries=False)
+    from torch.utils.data import DataLoader
+    batch = next(iter(DataLoader(ds, batch_size=2)))
+    assert batch['index'].tolist() == [5, 4]
+    assert batch['action_loss_mask'].tolist() == [[True, False, False], [True, True, True]]
     class WrongPadding(Redirect):
         def __getitem__(self,i):
             return {'dataset_index':0,'index':5,'action_is_pad':np.array([False,False,False])}
     ds.dataset=WrongPadding()
     with pytest.raises(ValueError,match='padding differs'):
         ds[0]
+
+    del table['mask_padded_actions']
+    with pytest.raises(ValueError, match='requires the mask_padded_actions column'):
+        ActionLossMaskDataset(Redirect(), raw, 3, mask_subtask_boundaries=False)
 
 
 def make_observation(mask):

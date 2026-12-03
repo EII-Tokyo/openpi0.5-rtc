@@ -28,7 +28,6 @@ class LeRobotAlohaDataConfig:
     train_episode_indices: dict[str, list[int]] | None = None
     use_action_loss_mask: bool = False
     mask_subtask_boundaries: bool = True
-    train_on_padded_actions: bool = False
     include_episode_tail_starts: bool = False
 
 
@@ -4402,7 +4401,6 @@ _CONFIGS.append(
             ],
             use_action_loss_mask=True,
             mask_subtask_boundaries=True,
-            train_on_padded_actions=False,
             include_episode_tail_starts=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
@@ -4445,7 +4443,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'train_on_padded_actions': False, 'include_episode_tail_starts': True, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_column': 'mask_padded_actions', 'include_episode_tail_starts': True, 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )
