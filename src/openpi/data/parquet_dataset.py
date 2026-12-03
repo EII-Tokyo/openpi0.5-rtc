@@ -33,8 +33,6 @@ class ParquetRepo:
         self.image_columns = tuple(key for key in self.cameras if info["features"][key]["dtype"] == "image")
         columns = ["index", "frame_index", "episode_index", "timestamp", "task_index", "subtask",
                    "observation.state", "action", MASK_PADDED_ACTIONS, SUBTASK_LAST_50]
-        if "mistake" in info["features"]:
-            columns.append("mistake")
         table = read_shards(self.root, "data", columns)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
                            for name in ("episode_index", "frame_index", "timestamp", "task_index", "subtask")}
@@ -43,15 +41,10 @@ class ParquetRepo:
         if not np.array_equal(table["index"].to_numpy(), np.arange(len(table))):
             raise ValueError(f"{repo_id}: invalid dense row indices")
         self.mask_padding = np.asarray(table[MASK_PADDED_ACTIONS].to_numpy(), dtype=bool)
-        annotations = [json.loads(raw) for raw in self.hf_dataset["subtask"]]
-        self.labels = [subtask_name(annotation) for annotation in annotations]
-        self.eligible = np.asarray([bool(label) and annotation.get("good_bad_action") != "bad action"
-                                    for label, annotation in zip(self.labels, annotations, strict=True)])
-        if "mistake" in columns:
-            mistakes = table["mistake"].to_pylist()
-            self.eligible &= np.asarray([value in (None, "", "false") for value in mistakes])
-        next_invalid = np.where(self.eligible, len(table), np.arange(len(table)))
-        self.next_invalid = np.minimum.accumulate(next_invalid[::-1])[::-1]
+        self.labels = [subtask_name(raw) for raw in self.hf_dataset["subtask"]]
+        self.eligible = np.asarray(self.labels, dtype=bool)
+        next_unlabeled = np.where(self.eligible, len(table), np.arange(len(table)))
+        self.next_unlabeled = np.minimum.accumulate(next_unlabeled[::-1])[::-1]
         self.stage_end, actual_tail = subtask_bounds(self.hf_dataset["episode_index"], self.labels)
         if any(table[key].null_count for key in (MASK_PADDED_ACTIONS, SUBTASK_LAST_50)):
             raise ValueError(f"{repo_id}: null mask fields")
@@ -128,8 +121,8 @@ class ParquetRepo:
         targets = index + np.arange(horizon)
         padded = targets >= end
         valid = ~(padded & self.mask_padding[index])
-        if self.next_invalid[index] < end:
-            valid &= targets < self.next_invalid[index]
+        if self.next_unlabeled[index] < end:
+            valid &= targets < self.next_unlabeled[index]
         stage_end = self.stage_end[index]
         if mask_subtask_boundaries and stage_end < end:
             valid &= targets < stage_end - 1
