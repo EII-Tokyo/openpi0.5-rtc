@@ -4441,7 +4441,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_column': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )
@@ -4569,7 +4569,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_column': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )

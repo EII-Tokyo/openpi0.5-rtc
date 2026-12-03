@@ -12,7 +12,8 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
-from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50, subtask_bounds, subtask_name
+from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
+from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
 
 
@@ -33,7 +34,9 @@ class ParquetRepo:
         self.cameras = tuple(f"observation.images.{name}" for name in cameras)
         self.image_columns = tuple(key for key in self.cameras if info["features"][key]["dtype"] == "image")
         columns = ["index", "frame_index", "episode_index", "timestamp", "task_index", "subtask",
-                   "observation.state", "action", MASK_PADDED_ACTIONS, SUBTASK_LAST_50]
+                   "observation.state", "action", SUBTASK_LAST_50]
+        if uses_legacy_padding_column(info):
+            columns.append(MASK_PADDED_ACTIONS)
         table = read_shards(self.root, "data", columns)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
                            for name in ("episode_index", "frame_index", "timestamp", "task_index", "subtask")}
@@ -41,10 +44,9 @@ class ParquetRepo:
         self.states = np.asarray(table["observation.state"].to_pylist(), dtype=np.float32)
         if not np.array_equal(table["index"].to_numpy(), np.arange(len(table))):
             raise ValueError(f"{repo_id}: invalid dense row indices")
-        for column in (MASK_PADDED_ACTIONS, SUBTASK_LAST_50):
-            if table[column].type != pa.bool_() or table[column].null_count:
-                raise ValueError(f"{repo_id}: {column} must contain one boolean per row")
-        self.mask_padding = table[MASK_PADDED_ACTIONS].to_numpy()
+        if table[SUBTASK_LAST_50].type != pa.bool_() or table[SUBTASK_LAST_50].null_count:
+            raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
+        self.mask_padding = repo_padding_policy(info, table, repo_id)
         self.labels = [subtask_name(raw) for raw in self.hf_dataset["subtask"]]
         has_subtask = np.asarray(self.labels, dtype=bool)
         next_unlabeled = np.where(has_subtask, len(table), np.arange(len(table)))
@@ -123,7 +125,7 @@ class ParquetRepo:
         targets = index + np.arange(horizon)
         stage_end = int(self.stage_end[index]) if mask_subtask_boundaries else end
         valid, padded = action_loss_mask(
-            index, horizon, end, stage_end, mask_padded_actions=self.mask_padding[index],
+            index, horizon, end, stage_end, mask_padded_actions=self.mask_padding,
         )
         if self.labels[index] and self.next_unlabeled[index] < end:
             valid &= targets < self.next_unlabeled[index]

@@ -1,7 +1,7 @@
 """Per-action supervision boundaries, independent of prompt dropout and raw actions."""
 import numpy as np
 
-from openpi.data.parquet_schema import MASK_PADDED_ACTIONS
+from openpi.data.parquet_schema import repo_padding_policy
 
 
 def segment_ends(episodes, stages):
@@ -49,11 +49,7 @@ class ActionLossMaskDataset:
             if base.repo_id not in cache:
                 table = base.hf_dataset
                 indices = np.asarray(table['index'], dtype=np.int64)
-                if MASK_PADDED_ACTIONS not in getattr(table, "column_names", table):
-                    raise ValueError(f"{base.repo_id}: action masking requires the {MASK_PADDED_ACTIONS} column")
-                mask_padding = np.asarray(table[MASK_PADDED_ACTIONS])
-                if mask_padding.shape != indices.shape or mask_padding.dtype != np.bool_:
-                    raise ValueError(f"{base.repo_id}: {MASK_PADDED_ACTIONS} must contain one boolean per row")
+                mask_padding = repo_padding_policy(base.meta.info, table, base.repo_id)
                 if not np.array_equal(indices, np.arange(len(indices))):
                     raise ValueError('Action masking requires dense verified source indices')
                 if mask_subtask_boundaries:
@@ -81,7 +77,7 @@ class ActionLossMaskDataset:
             raise ValueError("Returned sample has an invalid source index")
         valid, padded = action_loss_mask(
             source_index, self.horizon, int(episode_ends[source_index]), int(stage_ends[source_index]),
-            mask_padded_actions=mask_padding[source_index],
+            mask_padded_actions=mask_padding,
         )
         actual_padding = np.asarray(sample['action_is_pad'], dtype=bool)
         if actual_padding.shape != padded.shape or not np.array_equal(actual_padding, padded):

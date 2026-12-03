@@ -1,4 +1,4 @@
-"""Frame flags shared by the HF export and the native training reader."""
+"""Repository metadata and frame flags from ALOHA Parquet exports."""
 
 import json
 
@@ -6,6 +6,26 @@ import numpy as np
 
 MASK_PADDED_ACTIONS = "mask_padded_actions"
 SUBTASK_LAST_50 = "is_subtask_last_50"
+
+
+def uses_legacy_padding_column(info):
+    """Only published schema-v1 exports may recover the policy from frame rows."""
+    return MASK_PADDED_ACTIONS not in info and (info.get("action_mask_schema") or {}).get("version") == 1
+
+
+def repo_padding_policy(info, table, repo_id):
+    """Read one explicit boolean policy for the whole repository."""
+    if MASK_PADDED_ACTIONS in info:
+        policy = info[MASK_PADDED_ACTIONS]
+        if type(policy) is bool:
+            return policy
+        raise ValueError(f"{repo_id}: meta/info.json {MASK_PADDED_ACTIONS} must be a boolean")
+    if uses_legacy_padding_column(info) and MASK_PADDED_ACTIONS in getattr(table, "column_names", table):
+        values = np.asarray(table[MASK_PADDED_ACTIONS])
+        if values.ndim == 1 and values.size and values.dtype == np.bool_ and np.all(values == values[0]):
+            return bool(values[0])
+        raise ValueError(f"{repo_id}: schema v1 requires a single non-null {MASK_PADDED_ACTIONS} value across all rows")
+    raise ValueError(f"{repo_id}: missing {MASK_PADDED_ACTIONS} in meta/info.json")
 
 
 def subtask_name(payload):
