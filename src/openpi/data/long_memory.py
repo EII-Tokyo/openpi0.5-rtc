@@ -11,7 +11,7 @@ from openpi.shared.long_memory import MemoryTimeline, condition_at, encode_memor
 
 
 class LongMemoryDataset:
-    def __init__(self, dataset, *, raw_dataset, settings, allowed_starts=None):
+    def __init__(self, dataset, *, raw_dataset, settings, allowed_starts=None, frame_eligibility=None):
         self._dataset = dataset
         self.settings = settings
         self.timelines = {}
@@ -25,12 +25,17 @@ class LongMemoryDataset:
         seen=set()
         bases = getattr(raw_dataset, "_datasets", [raw_dataset])
         self.repo_ids = [base.repo_id for base in bases]
+        row_offset = 0
+        if frame_eligibility is not None and len(frame_eligibility) != sum(len(b.hf_dataset) for b in bases):
+            raise ValueError("Frame eligibility must align with every weighted source row")
         for dataset_index, base in enumerate(bases):
             table = base.hf_dataset
             episodes = np.asarray(table["episode_index"], dtype=np.int64)
             times = np.asarray(table["timestamp"], dtype=float)
             labels = list(table["subtask"])
             eligible = np.asarray(table["is_for_training"], dtype=bool) if "is_for_training" in table.column_names else np.ones(len(episodes), bool)
+            if frame_eligibility is not None:
+                eligible = np.asarray(frame_eligibility[row_offset:row_offset + len(episodes)], dtype=bool)
             mask = eligible & np.asarray([parse_annotation(label) is not None for label in labels], dtype=bool)
             # Consecutive runs, not episode ID alone, protect against malformed concatenations.
             boundaries = np.r_[0, np.flatnonzero(np.diff(episodes)) + 1, len(episodes)]
@@ -44,6 +49,7 @@ class LongMemoryDataset:
                 if episode_split(base.repo_id, key[1], settings.split_seed) != "train":
                     mask[start:end] = False
             masks.append(mask)
+            row_offset += len(episodes)
         self.train_mask = np.concatenate(masks)
         if allowed_starts is not None:
             if self.train_mask.shape != allowed_starts.shape:

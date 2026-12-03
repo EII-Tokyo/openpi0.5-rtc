@@ -216,7 +216,16 @@ class Pi0(_model.BaseModel):
         v_t = self.action_out_proj(suffix_out[:, -self.action_horizon :])
 
         loss = jnp.mean(jnp.square(v_t - u_t), axis=-1)
-        if rtc_prefix_mask is not None:
+        if observation.action_loss_mask is not None:
+            valid = observation.action_loss_mask
+            if valid.shape != loss.shape:
+                raise ValueError("Action loss mask must match the action horizon")
+            if rtc_prefix_mask is not None:
+                valid = valid & ~rtc_prefix_mask
+            # The trainer takes mean(loss): normalize over supervised positions only.
+            count = jnp.sum(valid, axis=-1, keepdims=True)
+            loss = jnp.where(valid, loss, 0.0) * (self.action_horizon / jnp.maximum(count, 1))
+        elif rtc_prefix_mask is not None:
             loss = jnp.where(rtc_prefix_mask, 0.0, loss)
         return loss
 

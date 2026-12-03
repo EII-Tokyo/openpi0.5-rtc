@@ -1,0 +1,125 @@
+import types
+import numpy as np
+import pytest
+import jax
+import jax.numpy as jnp
+from openpi.data.action_loss_mask import segment_ends, action_loss_mask, ActionLossMaskDataset
+from openpi.models.model import Observation
+from openpi.models.pi0 import Pi0
+from openpi.data.transforms import AlohaInputs, RepackTransform
+
+
+def test_boundary_examples():
+    ep, stage = segment_ends([0]*150, ['unscrew']*100+['dispose']*50)
+    for i, expected in [(99,0),(75,24),(50,49),(49,50)]:
+        valid,pad=action_loss_mask(i,50,int(ep[i]),int(stage[i]),train_on_padding=False)
+        assert valid.sum()==expected
+        assert np.array_equal(valid,np.arange(50)<expected)
+        assert not pad.any()
+
+
+@pytest.mark.parametrize('learn_static',[False,True])
+def test_every_ep_tail_frame(learn_static):
+    for i in range(50,100):
+        valid,pad=action_loss_mask(i,50,100,100,train_on_padding=learn_static)
+        assert pad.sum()==max(0,i+50-100)
+        assert valid.sum()==(50 if learn_static else 100-i)
+
+
+def test_no_crossing_back_to_same_label_or_next_episode():
+    ep,stage=segment_ends([0]*6+[1]*4,['a','a','b','b','a','a','a','a','a','a'])
+    assert stage.tolist()==[2,2,4,4,6,6,10,10,10,10]
+    valid,pad=action_loss_mask(1,5,int(ep[1]),int(stage[1]),train_on_padding=True)
+    assert not valid.any() # Returning to a later 'a' must not reactivate its loss.
+    assert ep[5]==6
+
+
+def test_actual_returned_source_index_and_padding_guard():
+    table={'index':list(range(6)),'episode_index':[0]*6}
+    class Redirect:
+        def __len__(self):return 6
+        def __getitem__(self,i):
+            return {'dataset_index':0,'index':5,'action_is_pad':np.array([False,True,True])}
+    raw=types.SimpleNamespace(_datasets=[types.SimpleNamespace(repo_id='fixture',hf_dataset=table)])
+    ds=ActionLossMaskDataset(Redirect(),raw,3,mask_subtask_boundaries=False,train_on_padding=False)
+    assert ds[0]['action_loss_mask'].tolist()==[True,False,False]
+    class WrongPadding(Redirect):
+        def __getitem__(self,i):
+            return {'dataset_index':0,'index':5,'action_is_pad':np.array([False,False,False])}
+    ds.dataset=WrongPadding()
+    with pytest.raises(ValueError,match='padding differs'):
+        ds[0]
+
+
+def make_observation(mask):
+    return Observation(images={},image_masks={},state=jnp.zeros((1,4)),action_loss_mask=mask)
+
+
+def loss_fixture(rtc):
+    # Invoke the real Pi0.compute_loss with a tiny, deterministic suffix predictor.
+    class Tiny:
+        action_horizon=50
+        training_time_rtc=rtc
+        rtc_max_delay=10
+        def embed_prefix(self,obs):return jnp.zeros((1,1,4)),jnp.ones((1,1),bool),jnp.zeros((1,),bool)
+        def embed_suffix(self,obs,x,t):return x,jnp.ones((1,50),bool),jnp.zeros((50,),bool),None
+        def action_out_proj(self,x):return x
+    tiny=Tiny()
+    def llm(tokens,**kwargs):return (None,jnp.zeros((1,50,4))),None
+    tiny.PaliGemma=types.SimpleNamespace(llm=llm)
+    return tiny
+
+
+@pytest.mark.parametrize('rtc',[False,True])
+def test_real_model_loss_mask_gradient_and_zero_safe(rtc):
+    tiny=loss_fixture(rtc)
+    rng=jax.random.key(7)
+    valid=jnp.arange(50)[None,:]<24
+    obs=make_observation(valid)
+    fn=lambda a:jnp.mean(Pi0.compute_loss(tiny,rng,obs,a,train=True))
+    actions=jnp.ones((1,50,4))
+    grad=jax.grad(fn)(actions)
+    assert np.isfinite(np.asarray(grad)).all()
+    assert np.array_equal(np.asarray(grad[:,24:]),np.zeros((1,26,4)))
+    assert np.any(np.asarray(grad[:,:24])!=0)
+    loss=Pi0.compute_loss(tiny,rng,make_observation(jnp.zeros((1,50),bool)),actions,train=True)
+    assert np.array_equal(np.asarray(loss),np.zeros((1,50)))
+    old=Pi0.compute_loss(tiny,rng,make_observation(None),actions,train=True)
+    assert np.isfinite(np.asarray(old)).all()
+
+
+def test_repack_and_aloha_preserve_full_vector():
+    mask=np.arange(50)<24
+    out=RepackTransform({'state':'state'},optional_keys=('action_loss_mask',))({'state':np.zeros(14),'action_loss_mask':mask})
+    assert np.array_equal(out['action_loss_mask'],mask)
+    sample={'state':np.zeros(14),'actions':np.zeros((50,14)),'images':{'cam_high':np.zeros((480,640,3),np.uint8)},'action_loss_mask':mask}
+    result=AlohaInputs(image_keys=('cam_high',))(sample)
+    assert np.array_equal(result['action_loss_mask'],mask)
+    batch={'image':{'cam_high':np.zeros((1,480,640,3),np.uint8)},'image_mask':{'cam_high':np.ones(1,bool)},'state':np.zeros((1,14)),'action_loss_mask':mask[None]}
+    assert np.array_equal(Observation.from_dict(batch).action_loss_mask,mask[None])
+
+
+def test_tail_restoration_keeps_split_and_missing_label_filters(tmp_path):
+    import json
+    from openpi.data.long_memory import LongMemoryDataset
+    from openpi.shared.long_memory import episode_split
+    from openpi.shared.completed_memory_labels import TASK_CATALOG_VERSION
+    repo='fixture'
+    train_ep=next(i for i in range(100) if episode_split(repo,i,20261119)=='train')
+    heldout_ep=next(i for i in range(100) if episode_split(repo,i,20261119)!='train')
+    class Table(dict):
+        @property
+        def column_names(self):return list(self.keys())
+        def __len__(self):return len(self['episode_index'])
+    table=Table(episode_index=[train_ep]*10+[heldout_ep]*10,timestamp=list(range(20)),
+        subtask=[json.dumps({'bottle_description':'bottle','subtask':'Unscrew the bottle cap.'})]*20,
+        is_for_training=[False]*20)
+    table['subtask'][9]=json.dumps({'subtask':''})
+    cache=tmp_path/'cache.json';cache.write_text(json.dumps({'schema_version':2,'task_catalog_version':TASK_CATALOG_VERSION,'episodes':{}}))
+    settings=types.SimpleNamespace(summary_cache_path=str(cache),split_seed=20261119)
+    raw=types.SimpleNamespace(_datasets=[types.SimpleNamespace(repo_id=repo,hf_dataset=table)])
+    override=np.ones(20,bool)
+    ds=LongMemoryDataset(list(range(20)),raw_dataset=raw,settings=settings,frame_eligibility=override)
+    assert ds.train_mask.tolist()==[True]*9+[False]*11
+    with pytest.raises(ValueError,match='align'):
+        LongMemoryDataset(list(range(20)),raw_dataset=raw,settings=settings,frame_eligibility=np.ones(19,bool))

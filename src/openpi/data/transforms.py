@@ -535,7 +535,7 @@ class AlohaTransformPipeline:
             structure["actions"] = "action"
         if include_language and self.language_source == "subtask_instruction":
             structure["subtask_instruction"] = "subtask_instruction"
-        return RepackTransform(structure, optional_keys=("operator", "rating", "rating_is_valid", "camera_low_position", "joint_position_history", "long_memory"))
+        return RepackTransform(structure, optional_keys=("operator", "rating", "rating_is_valid", "camera_low_position", "joint_position_history", "long_memory", "action_loss_mask"))
 
     def _model_input_transforms(self) -> list[DataTransformFn]:
         transforms: list[DataTransformFn] = [
@@ -698,6 +698,7 @@ class AlohaTransformPipeline:
             tokenized_prompt_mask=observation.tokenized_prompt_mask,
             token_ar_mask=observation.token_ar_mask,
             token_loss_mask=observation.token_loss_mask,
+            action_loss_mask=observation.action_loss_mask,
         )
 
 

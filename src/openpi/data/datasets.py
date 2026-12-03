@@ -446,6 +446,8 @@ def unscrew_tail_mask(episodes, labels, count: int) -> np.ndarray:
 
 def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_horizon: int) -> Dataset:
     """Create a dataset for training."""
+    if data_config.include_episode_tail_starts and not data_config.use_action_loss_mask:
+        raise ValueError("Tail-start restoration requires per-action loss masking")
     repo_ids = data_config.repo_ids
     if not repo_ids:
         raise ValueError("repo_ids must be non-empty. Cannot create dataset.")
@@ -455,12 +457,22 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
     raw_dataset = dataset
     trainable_mask = IsForTrainingWrapper._build_trainable_mask(dataset)
+    if data_config.include_episode_tail_starts:
+        from openpi.data.action_loss_mask import segment_ends
+        tail_masks = []
+        for base in raw_dataset._datasets:
+            episodes = base.hf_dataset["episode_index"]
+            ends, _ = segment_ends(episodes, [""] * len(episodes))
+            tail_masks.append(ends - np.arange(len(ends)) <= action_horizon)
+        trainable_mask |= np.concatenate(tail_masks)
     if data_config.train_episode_indices is not None:
         episode_mask = np.concatenate([
             training_episode_mask(ds.repo_id, ds.hf_dataset["episode_index"], data_config.train_episode_indices)
             for ds in raw_dataset._datasets
         ])
         trainable_mask &= episode_mask
+    if data_config.use_action_loss_mask and data_config.unscrew_tail_start_exclusion:
+        raise ValueError("Per-action masking replaces unscrew tail start exclusion; set it to zero")
     tail_exclusion = data_config.unscrew_tail_start_exclusion
     if tail_exclusion:
         allowed_starts = {}
@@ -494,6 +506,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         dataset = LongMemoryDataset(
             dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory,
             allowed_starts=trainable_mask if tail_exclusion else None,
+            frame_eligibility=trainable_mask if data_config.include_episode_tail_starts else None,
         )
     if tail_exclusion:
         return torch.utils.data.Subset(dataset, np.flatnonzero(
@@ -502,6 +515,11 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     if data_config.train_episode_indices is not None:
         # Preserve original indices inside temporal/history wrappers; expose only eligible training starts.
         dataset = torch.utils.data.Subset(dataset, np.flatnonzero(trainable_mask).tolist())
+    if data_config.use_action_loss_mask:
+        from openpi.data.action_loss_mask import ActionLossMaskDataset
+        dataset = ActionLossMaskDataset(dataset, raw_dataset, action_horizon,
+            mask_subtask_boundaries=data_config.mask_subtask_boundaries,
+            train_on_padding=data_config.train_on_padded_actions)
     return dataset
 
 
