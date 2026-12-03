@@ -26,16 +26,19 @@ class LongMemoryDataset:
         bases = getattr(raw_dataset, "_datasets", [raw_dataset])
         self.repo_ids = [base.repo_id for base in bases]
         row_offset = 0
-        if frame_eligibility is not None and len(frame_eligibility) != sum(len(b.hf_dataset) for b in bases):
+        if frame_eligibility is not None and len(frame_eligibility) != sum(len(b.hf_dataset["episode_index"]) for b in bases):
             raise ValueError("Frame eligibility must align with every weighted source row")
         for dataset_index, base in enumerate(bases):
             table = base.hf_dataset
             episodes = np.asarray(table["episode_index"], dtype=np.int64)
             times = np.asarray(table["timestamp"], dtype=float)
             labels = list(table["subtask"])
-            eligible = np.asarray(table["is_for_training"], dtype=bool) if "is_for_training" in table.column_names else np.ones(len(episodes), bool)
             if frame_eligibility is not None:
                 eligible = np.asarray(frame_eligibility[row_offset:row_offset + len(episodes)], dtype=bool)
+            elif "is_for_training" in table.column_names:
+                eligible = np.asarray(table["is_for_training"], dtype=bool)
+            else:
+                eligible = np.ones(len(episodes), dtype=bool)
             mask = eligible & np.asarray([parse_annotation(label) is not None for label in labels], dtype=bool)
             # Consecutive runs, not episode ID alone, protect against malformed concatenations.
             boundaries = np.r_[0, np.flatnonzero(np.diff(episodes)) + 1, len(episodes)]

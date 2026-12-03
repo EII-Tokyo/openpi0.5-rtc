@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 from collections.abc import Iterator, Sequence
 import logging
 from pathlib import Path
 from typing import Protocol, SupportsIndex, TypeVar
 
 import jax
-import lerobot.datasets.lerobot_dataset as lerobot_dataset
 import numpy as np
 import pyarrow.parquet as pq
 import torch
@@ -47,8 +48,12 @@ def _patch_lerobot_numpy_bool_compat() -> None:
     lerobot_dataset.LeRobotDataset._get_query_indices = _patched_get_query_indices
 
 
-_patch_lerobot_numpy_bool_compat()
-install_episode_metadata_reader()
+def _load_legacy_reader():
+    global lerobot_dataset
+    import lerobot.datasets.lerobot_dataset as lerobot_dataset
+
+    _patch_lerobot_numpy_bool_compat()
+    install_episode_metadata_reader(lerobot_dataset)
 
 
 class Dataset(Protocol[T_co]):
@@ -83,7 +88,7 @@ class TransformedDataset(Dataset[T_co]):
         return len(self._dataset)
 
 
-class IsForTrainingWrapper(Dataset[T_co]):
+class _LegacyStartFilter(Dataset[T_co]):
     """Redirect indices marked as not-for-training to random trainable samples."""
 
     def __init__(self, dataset: Dataset, trainable_mask=None):
@@ -446,6 +451,28 @@ def unscrew_tail_mask(episodes, labels, count: int) -> np.ndarray:
 
 def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_horizon: int) -> Dataset:
     """Create a dataset for training."""
+    if data_config.dataset_backend == "parquet":
+        from openpi.data.parquet_dataset import ParquetDataset
+        from openpi.data.long_memory import LongMemoryDataset
+
+        pipeline = data_config.transform_pipeline
+        if pipeline.high_camera_mosaic or pipeline.video_memory_num_frames != 1 or pipeline.joint_position_history:
+            raise ValueError("The native Parquet reader requires single-frame observations")
+        dataset = ParquetDataset(data_config.repo_ids, pipeline.raw_image_keys, action_horizon,
+                                 mask_subtask_boundaries=data_config.mask_subtask_boundaries)
+        eligible = np.concatenate([
+            repo.eligible & training_episode_mask(repo.repo_id, repo.hf_dataset["episode_index"],
+                                                  data_config.train_episode_indices)
+            if data_config.train_episode_indices is not None else repo.eligible
+            for repo in dataset._datasets
+        ])
+        if pipeline.long_memory is not None:
+            dataset = LongMemoryDataset(dataset, raw_dataset=dataset, settings=pipeline.long_memory,
+                                        frame_eligibility=eligible)
+            eligible = dataset.train_mask
+        return torch.utils.data.Subset(dataset, np.flatnonzero(eligible))
+
+    _load_legacy_reader()
     if data_config.include_episode_tail_starts and not data_config.use_action_loss_mask:
         raise ValueError("Tail-start restoration requires per-action loss masking")
     repo_ids = data_config.repo_ids
@@ -456,7 +483,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
     dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
     raw_dataset = dataset
-    trainable_mask = IsForTrainingWrapper._build_trainable_mask(dataset)
+    trainable_mask = _LegacyStartFilter._build_trainable_mask(dataset)
     if data_config.include_episode_tail_starts:
         from openpi.data.action_loss_mask import segment_ends
         tail_masks = []
@@ -496,7 +523,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             trainable_mask=trainable_mask,
         )
     else:
-        dataset = IsForTrainingWrapper(dataset, trainable_mask=trainable_mask)
+        dataset = _LegacyStartFilter(dataset, trainable_mask=trainable_mask)
 
     if transform_pipeline.joint_position_history is not None:
         dataset = JointPositionHistoryDataset(dataset, raw_dataset=raw_dataset,

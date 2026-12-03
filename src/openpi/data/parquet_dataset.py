@@ -1,0 +1,173 @@
+"""Read verified local ALOHA Parquet and video snapshots without importing LeRobot."""
+
+from bisect import bisect_right
+from collections import OrderedDict
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+from PIL import Image
+
+from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50, subtask_bounds, subtask_name
+from openpi.shared.prompt_metadata import normalize_prompt_metadata
+
+
+def read_shards(root, directory, columns=None):
+    paths = sorted((root / directory).rglob("*.parquet"))
+    if not paths:
+        raise ValueError(f"No Parquet shards in {root / directory}")
+    return pa.concat_tables([pq.read_table(path, columns=columns) for path in paths], promote_options="default")
+
+
+class ParquetRepo:
+    def __init__(self, root, repo_id, cameras):
+        self.root = root / repo_id
+        self.repo_id = repo_id
+        info = json.loads((self.root / "meta/info.json").read_text())
+        self.fps = float(info["fps"])
+        self.video_path = info.get("video_path")
+        self.cameras = tuple(f"observation.images.{name}" for name in cameras)
+        self.image_columns = tuple(key for key in self.cameras if info["features"][key]["dtype"] == "image")
+        columns = ["index", "frame_index", "episode_index", "timestamp", "task_index", "subtask",
+                   "observation.state", "action", MASK_PADDED_ACTIONS, SUBTASK_LAST_50]
+        if "mistake" in info["features"]:
+            columns.append("mistake")
+        table = read_shards(self.root, "data", columns)
+        self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
+                           for name in ("episode_index", "frame_index", "timestamp", "task_index", "subtask")}
+        self.actions = np.asarray(table["action"].to_pylist(), dtype=np.float32)
+        self.states = np.asarray(table["observation.state"].to_pylist(), dtype=np.float32)
+        if not np.array_equal(table["index"].to_numpy(), np.arange(len(table))):
+            raise ValueError(f"{repo_id}: invalid dense row indices")
+        self.mask_padding = np.asarray(table[MASK_PADDED_ACTIONS].to_numpy(), dtype=bool)
+        annotations = [json.loads(raw) for raw in self.hf_dataset["subtask"]]
+        self.labels = [subtask_name(annotation) for annotation in annotations]
+        self.eligible = np.asarray([bool(label) and annotation.get("good_bad_action") != "bad action"
+                                    for label, annotation in zip(self.labels, annotations, strict=True)])
+        if "mistake" in columns:
+            mistakes = table["mistake"].to_pylist()
+            self.eligible &= np.asarray([value in (None, "", "false") for value in mistakes])
+        next_invalid = np.where(self.eligible, len(table), np.arange(len(table)))
+        self.next_invalid = np.minimum.accumulate(next_invalid[::-1])[::-1]
+        self.stage_end, actual_tail = subtask_bounds(self.hf_dataset["episode_index"], self.labels)
+        if any(table[key].null_count for key in (MASK_PADDED_ACTIONS, SUBTASK_LAST_50)):
+            raise ValueError(f"{repo_id}: null mask fields")
+        if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
+            raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
+        task_table = pq.read_table(self.root / "meta/tasks.parquet")
+        task_columns = task_table.to_pydict()
+        task_text = task_columns.get("task", task_columns.get("__index_level_0__"))
+        self.tasks = dict(zip(task_columns["task_index"], task_text, strict=True))
+        self.position = normalize_prompt_metadata(camera_low_position=info.get("camera_low_position")).get("camera_low_position", "")
+        episodes = read_shards(self.root, "meta/episodes").to_pylist()
+        self.episodes = {row["episode_index"]: row for row in episodes}
+        cursor = 0
+        for episode in sorted(episodes, key=lambda row: row["dataset_from_index"]):
+            begin, end = episode["dataset_from_index"], episode["dataset_to_index"]
+            if begin != cursor or end <= begin or end > len(table):
+                raise ValueError(f"{repo_id}: invalid episode span {begin}:{end}")
+            if not np.all(self.hf_dataset["episode_index"][begin:end] == episode["episode_index"]):
+                raise ValueError(f"{repo_id}: episode metadata does not match frame rows")
+            if not np.array_equal(self.hf_dataset["frame_index"][begin:end], np.arange(end - begin)):
+                raise ValueError(f"{repo_id}: invalid frame indices in EP {episode['episode_index']}")
+            cursor = end
+        if cursor != len(table):
+            raise ValueError(f"{repo_id}: incomplete episode coverage")
+        self.data_path = info["data_path"]
+        self._videos = OrderedDict()
+        self._images = OrderedDict()
+
+    def __getstate__(self):
+        return {**self.__dict__, "_videos": OrderedDict(), "_images": OrderedDict()}
+
+    def __len__(self):
+        return len(self.actions)
+
+    def _video(self, episode, key, timestamp):
+        prefix = f"videos/{key}"
+        path = self.root / self.video_path.format(video_key=key, chunk_index=episode[f"{prefix}/chunk_index"],
+                                                  file_index=episode[f"{prefix}/file_index"])
+        decoder = self._videos.pop(path, None)
+        if decoder is None:
+            from torchcodec.decoders import VideoDecoder
+            decoder = VideoDecoder(str(path), dimension_order="NHWC", num_ffmpeg_threads=1)
+        self._videos[path] = decoder
+        if len(self._videos) > 8:
+            self._videos.popitem(last=False)
+        seconds = float(episode[f"{prefix}/from_timestamp"]) + float(timestamp)
+        # Query the center of the expected video frame to tolerate float32 timestamp rounding.
+        return decoder.get_frame_played_at(seconds + 0.5 / self.fps).data.numpy()
+
+    def _image(self, episode, key, index):
+        from io import BytesIO
+        path = self.root / self.data_path.format(chunk_index=episode["data/chunk_index"],
+                                                 file_index=episode["data/file_index"])
+        cached = self._images.pop(path, None)
+        if cached is None:
+            table = pq.read_table(path, columns=["index", *self.image_columns])
+            cached = (table, int(table["index"][0].as_py()))
+        self._images[path] = cached
+        if len(self._images) > 1:
+            self._images.popitem(last=False)
+        table, first = cached
+        row = index - first
+        if row < 0 or row >= len(table) or table["index"][row].as_py() != index:
+            raise ValueError(f"{self.repo_id}: image shard is misaligned")
+        value = table[key][row].as_py()
+        with Image.open(BytesIO(value["bytes"]) if value["bytes"] else self.root / value["path"]) as im:
+            return np.asarray(im.convert("RGB"))
+
+    def sample(self, index, horizon, *, mask_subtask_boundaries):
+        rows = self.hf_dataset
+        episode_id = int(rows["episode_index"][index])
+        episode = self.episodes[episode_id]
+        end = episode["dataset_to_index"]
+        targets = index + np.arange(horizon)
+        padded = targets >= end
+        valid = ~(padded & self.mask_padding[index])
+        if self.next_invalid[index] < end:
+            valid &= targets < self.next_invalid[index]
+        stage_end = self.stage_end[index]
+        if mask_subtask_boundaries and stage_end < end:
+            valid &= targets < stage_end - 1
+        result = {key: rows[key][index] for key in ("episode_index", "frame_index", "timestamp", "subtask")}
+        result.update(index=index, action=self.actions[np.minimum(targets, end - 1)],
+                      action_loss_mask=valid, action_is_pad=padded,
+                      task=self.tasks[rows["task_index"][index]],
+                      operator=episode.get("operator") or "", camera_low_position=self.position)
+        result["observation.state"] = self.states[index]
+        for key in self.cameras:
+            result[key] = (self._image(episode, key, index) if key in self.image_columns
+                           else self._video(episode, key, rows["timestamp"][index]))
+        return result
+
+
+class ParquetDataset:
+    """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
+
+    def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True):
+        if not repo_ids or horizon <= 0:
+            raise ValueError("Expected at least one repo and a positive action horizon")
+        root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
+        unique = {repo: ParquetRepo(root, repo, cameras) for repo in dict.fromkeys(repo_ids)}
+        self._datasets = [unique[repo] for repo in repo_ids]
+        self.ends = np.cumsum([len(repo) for repo in self._datasets])
+        self.horizon = horizon
+        self.mask_subtask_boundaries = mask_subtask_boundaries
+
+    def __len__(self):
+        return int(self.ends[-1])
+
+    def __getitem__(self, index):
+        index = int(index)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        repo = bisect_right(self.ends, index)
+        local = index - (int(self.ends[repo - 1]) if repo else 0)
+        sample = self._datasets[repo].sample(local, self.horizon,
+                                              mask_subtask_boundaries=self.mask_subtask_boundaries)
+        sample["dataset_index"] = repo
+        return sample
