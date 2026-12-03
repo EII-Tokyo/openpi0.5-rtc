@@ -10,12 +10,18 @@ from openpi.data.transforms import AlohaInputs, RepackTransform
 
 
 def test_boundary_examples():
-    ep, stage = segment_ends([0]*150, ['unscrew']*100+['dispose']*50)
-    for i, expected in [(99,0),(75,24),(50,49),(49,50)]:
-        valid,pad=action_loss_mask(i,50,int(ep[i]),int(stage[i]),mask_padded_actions=True)
-        assert valid.sum()==expected
-        assert np.array_equal(valid,np.arange(50)<expected)
-        assert not pad.any()
+    episodes, stages = segment_ends([0] * 104, ["unscrew"] * 100 + ["dispose"] * 4)
+    for index in range(100):
+        for mask_padding in (False, True):
+            valid, padded = action_loss_mask(
+                index, 50, int(episodes[index]), int(stages[index]), mask_padded_actions=mask_padding,
+            )
+            targets = index + np.arange(50)
+            if index == 99:
+                assert not valid.any()
+            else:
+                np.testing.assert_array_equal(valid, targets < 100)
+            np.testing.assert_array_equal(padded, targets >= 104)
 
 
 @pytest.mark.parametrize('learn_static',[False,True])
@@ -203,7 +209,7 @@ def test_unlabeled_starts_supervise_only_their_action_segment():
     repo.position = ""
     repo.actions = repo.states = np.arange(12)[:, None]
     repo.cameras = ()
-    expected = {0: 2, 3: 2, 5: 0, 6: 2, 10: 2, 11: 5}
+    expected = {0: 3, 2: 0, 3: 3, 5: 0, 6: 3, 8: 0, 10: 2, 11: 5}
     for index, count in expected.items():
         sample = repo.sample(index, 5, mask_subtask_boundaries=True)
         assert sample["index"] == index

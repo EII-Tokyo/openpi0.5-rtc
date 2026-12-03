@@ -21,15 +21,17 @@ def segment_ends(episodes, stages):
 
 
 def action_loss_mask(index, horizon, episode_end, stage_end, *, mask_padded_actions):
-    """True means train this action; a stage's final transition action is excluded."""
+    """Return the supervised action positions and episode padding positions."""
     if not 0 <= index < episode_end or not index < stage_end <= episode_end or horizon <= 0:
         raise ValueError('Invalid action-mask boundaries')
     offsets = np.arange(horizon)
     padded = index + offsets >= episode_end
     valid = ~(padded & mask_padded_actions)
     if stage_end < episode_end:
-        # Last frame -> 0 valid actions; 25th from last -> 24 valid actions.
-        valid &= offsets < stage_end - index - 1
+        if index == stage_end - 1:
+            valid[:] = False
+        else:
+            valid &= offsets < stage_end - index
     return valid, padded
 
 
