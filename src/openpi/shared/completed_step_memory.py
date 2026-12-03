@@ -28,6 +28,8 @@ RETIRED_SUBTASKS = frozenset({
 COMPLETED_FACTS = {
  'rinse': 'I inserted the bottle fully onto the nozzle and held it in place to rinse.',
  'withdraw': 'I withdrew the rinsed bottle from the nozzle.', 'pickup': 'I picked up the bottle with my left gripper.',
+ 'pickup_bottle_and_tube': 'I picked up the bottle with my left gripper and the tube with my right gripper.',
+ 'discard_bottle_put_down_tube': 'I discarded the bottle with my left gripper and put down the tube with my right gripper.',
  'uncap': 'I removed the cap from the bottle.',
  'release': 'The bottle was held upside down. I opened the gripper and released the bottle.',
  'cap_bin': 'I placed and released the cap in the right trash bin.',
@@ -37,6 +39,14 @@ COMPLETED_FACTS = {
 PICK_UP_BOTTLE = (
     'If the bottle opening points to the left, adjust the bottle position. '
     'Then pick up the bottle with the left hand.'
+)
+PICK_UP_BOTTLE_AND_TUBE = (
+    'Adjust the bottle position if needed. Pick up the bottle with the left gripper '
+    'and the tube with the right gripper.'
+)
+DISCARD_BOTTLE_PUT_DOWN_TUBE = (
+    'Discard the bottle into the left box with the left gripper and put the tube '
+    'back on the table with the right gripper.'
 )
 ADJUSTMENT_ONLY_LABELS = (
     'Adjust bottle position',
@@ -114,6 +124,19 @@ SUBTASKS_BY_INDEX = {
         'memory_en': 'With no bottles remaining on the work surface, I picked up a cap and placed and '
                      'released it in the right trash bin.'},
 }
+# These annotated phases are specific to the full bottle-and-tube demonstrations.
+TRAINING_SUBTASKS_BY_INDEX = SUBTASKS_BY_INDEX | {
+    10: {'id': 'pickup_bottle_and_tube', 'zh': '左爪拿瓶，右爪拿管',
+         'current_task': PICK_UP_BOTTLE_AND_TUBE,
+         'aliases': ['Pick up bottle and tube', 'Bottle position is incorrect: Adjust bottle position'],
+         'completed_facts': ['pickup_bottle_and_tube'], 'memory_en': COMPLETED_FACTS['pickup_bottle_and_tube'],
+         'completion_evidence': 'The demonstration transitions from pickup into insertion.'},
+    11: {'id': 'discard_bottle_put_down_tube', 'zh': '左爪丢瓶，右爪放回管子',
+         'current_task': DISCARD_BOTTLE_PUT_DOWN_TUBE,
+         'aliases': ['Discard bottle (left) + Put down tube with right hand'],
+         'completed_facts': ['discard_bottle_put_down_tube'], 'memory_en': COMPLETED_FACTS['discard_bottle_put_down_tube'],
+         'completion_evidence': 'The demonstration transitions from disposal and tube placement into joint reset.'},
+}
 SUBTASKS = tuple(SUBTASKS_BY_INDEX.values())
 CURRENT_TASKS = tuple(stage['current_task'] for stage in SUBTASKS_BY_INDEX.values())
 HOME_EMPTY=next(s['current_task'] for s in SUBTASKS if s['id']=='home_empty')
@@ -127,7 +150,7 @@ def normalize_subtask(task, *, return_context=None):
         if return_context=='empty_table':return HOME_EMPTY
         if return_context=='bottles_remain':return HOME_RESET
         raise ValueError('Return task needs verified table-occupancy context; do not guess')
-    for stage in SUBTASKS:
+    for stage in TRAINING_SUBTASKS_BY_INDEX.values():
         if task==stage['current_task'] or task in stage['aliases']:return stage['current_task']
     raise ValueError('Unmapped human subtask: '+task)
 
@@ -161,5 +184,5 @@ def validate_completed_progress(previous,new,*,cycle_complete=False):
 
 def completed_record_for_task(task, *, return_context=None):
     task=normalize_subtask(task,return_context=return_context)
-    stage=next(s for s in SUBTASKS if task==s['current_task'])
+    stage=next(s for s in TRAINING_SUBTASKS_BY_INDEX.values() if task==s['current_task'])
     return stage['memory_en']

@@ -56,3 +56,21 @@ def test_rinse_memory_survives_forced_dropout_and_requires_insertion_evidence():
 def test_adjustment_without_pickup_does_not_create_pickup_memory():
  updates,_=episode_updates([row(0,'Adjust bottle position'),row(1,'Unscrew cap')])
  assert updates[1]['completed_records']==[]
+
+
+def test_bottle_and_tube_cycle_follows_the_recorded_stage_transitions():
+    labels = [
+        'Pick up bottle and tube',
+        'Bottle position is incorrect: Adjust bottle position',
+        'Pick up bottle and tube',
+        'Bottle ready: Insert and rinse',
+        'Discard bottle (left) + Put down tube with right hand',
+        'One bottle has been processed: Return to initial pose',
+    ]
+    updates, missing = episode_updates([row(i, task) for i, task in enumerate(labels)])
+    assert not missing
+    assert [update['source_frame_index'] for update in updates] == [0, 3, 4, 5]
+    assert updates[0]['completed_records'] == []
+    assert updates[1]['completed_records'] == [F['pickup_bottle_and_tube']]
+    assert updates[2]['completed_records'] == [F['pickup_bottle_and_tube'], F['rinse']]
+    assert updates[3]['completed_records'][-1] == F['discard_bottle_put_down_tube']

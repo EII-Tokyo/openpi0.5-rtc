@@ -3925,7 +3925,7 @@ _CONFIGS_DICT = {config.name: config for config in _CONFIGS}
 
 
 _CONFIGS = (*_CONFIGS, TrainConfig(
-        name='eii_rinse_colored_tube_longjia_31repo_h200x2_448_pool256_rtc_bs32ga8_20k_20261130',
+        name='eii_rinse_colored_tube_longjia_33repo_h200x2_448_pool256_rtc_bs32ga8_20k_20261130',
         project_name='openpi',
         exp_name='21c55dc3c58f4932a4fdbe9850391da1',
         model=pi0_config.Pi0Config(
@@ -3981,6 +3981,8 @@ _CONFIGS = (*_CONFIGS, TrainConfig(
                 'lyl472324464/2026-11-24_right_down_insert-lj_02-lerobot-colored-tube-with-rinse',
                 'lyl472324464/2026-11-24_right_up_insert-lj_01-lerobot-colored-tube-with-rinse',
                 'lyl472324464/2026-11-24_right_up_insert-lj_02-lerobot-colored-tube-with-rinse',
+                'lyl472324464/rinse__jia-long__insert-12-2__2026-12-02_insert_Lbottle_Rtube_01__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__insert-12-2__2026-12-02_insert_Lbottle_Rtube_02__lerobot__with-rinse',
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,

@@ -1,10 +1,10 @@
 """Causal completed-stage targets from human task boundaries, without scene-state fields."""
 from openpi.shared.long_memory import parse_annotation
-from openpi.shared.completed_step_memory import ADJUSTMENT_ONLY_LABELS, PICK_UP_BOTTLE, RETIRED_SUBTASKS, SUBTASKS, HOME_EMPTY, HOME_RESET, normalize_subtask, completed_record_for_task, validate_rinse_memory
-TASK_CATALOG_VERSION='rinse_combined_pickup_protected_withdraw_v2'
+from openpi.shared.completed_step_memory import ADJUSTMENT_ONLY_LABELS, PICK_UP_BOTTLE, PICK_UP_BOTTLE_AND_TUBE, RETIRED_SUBTASKS, TRAINING_SUBTASKS_BY_INDEX, HOME_EMPTY, HOME_RESET, normalize_subtask, completed_record_for_task, validate_rinse_memory
+TASK_CATALOG_VERSION='rinse_bottle_and_tube_pickup_v3'
 TERMINAL_TASKS = {
-    stage['current_task'] for stage in SUBTASKS
-    if stage['id'] in ('release', 'cap_bin', 'home_empty', 'joint_reset', 'withdraw')
+    stage['current_task'] for stage in TRAINING_SUBTASKS_BY_INDEX.values()
+    if stage['id'] in ('release', 'cap_bin', 'home_empty', 'joint_reset', 'withdraw', 'discard_bottle_put_down_tube')
 }
 
 
@@ -24,9 +24,9 @@ def episode_updates(rows, *, generic_return_context=None):
         context='bottles_remain' if task==HOME_RESET else 'empty_table' if task==HOME_EMPTY else None
         # A newly human-labeled pickup starts a new target; it does not prove home arrival.
         # An adjustment-to-pickup boundary is within the same bottle cycle.
-        new_target=task == PICK_UP_BOTTLE and bool(last_task) and (
+        new_target=task in (PICK_UP_BOTTLE, PICK_UP_BOTTLE_AND_TUBE) and bool(last_task) and (
             last_task in TERMINAL_TASKS or
-            (last_task != PICK_UP_BOTTLE and bool(desc and description and desc!=description)))
+            (last_task not in (PICK_UP_BOTTLE, PICK_UP_BOTTLE_AND_TUBE) and bool(desc and description and desc!=description)))
         evidence=[]
         if new_target:
             records=[];description='';cycle+=1

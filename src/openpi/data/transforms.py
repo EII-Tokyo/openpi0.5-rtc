@@ -363,19 +363,29 @@ class TokenizePrompt(DataTransformFn):
                 else:
                     metadata["tube_description"] = "Rinse nozzle"
             if tube_color:
-                from openpi.shared.completed_step_memory import COMPLETED_FACTS, WITHDRAW_BOTTLE
+                from openpi.shared.completed_step_memory import (
+                    COMPLETED_FACTS, DISCARD_BOTTLE_PUT_DOWN_TUBE, HOME_RESET,
+                    PICK_UP_BOTTLE_AND_TUBE, WITHDRAW_BOTTLE,
+                )
                 from openpi.shared.long_memory import encode_memory
 
                 tube = tube_color.group(0).lower()
                 stage = {
                     INSERT_AND_RINSE: f"Align the bottle opening with the {tube} tip and insert the tube into the bottle.",
                     WITHDRAW_BOTTLE: f"Withdraw the bottle until its opening clears the {tube}.",
+                    PICK_UP_BOTTLE_AND_TUBE: PICK_UP_BOTTLE_AND_TUBE.replace("the tube", f"the {tube}"),
+                    DISCARD_BOTTLE_PUT_DOWN_TUBE: DISCARD_BOTTLE_PUT_DOWN_TUBE.replace("the tube", f"the {tube}"),
                 }.get(parsed_memory.current_task, parsed_memory.current_task)
+                if parsed_memory.current_task == HOME_RESET and "back on the table" in prompt.lower():
+                    stage = "Return both arms to the initial pose."
                 completed = parsed_memory.memory.replace(
                     COMPLETED_FACTS["rinse"], f"I inserted the {tube} into the bottle."
                 ).replace(
                     COMPLETED_FACTS["withdraw"], f"I withdrew the bottle from the {tube}."
                 )
+                for key in ("pickup_bottle_and_tube", "discard_bottle_put_down_tube"):
+                    fact = COMPLETED_FACTS[key]
+                    completed = completed.replace(fact, fact.replace("the tube", f"the {tube}"))
                 memory = encode_memory(dataclasses.replace(parsed_memory, current_task=stage, memory=completed))
                 metadata.pop("nozzle_tip_pixels", None)
             metadata["long_memory"] = str(memory)
