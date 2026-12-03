@@ -4448,7 +4448,7 @@ _CONFIGS.append(
 
 _CONFIGS.append(
     TrainConfig(
-        name='eii_twist_cam4_fullft_41repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs16ga16_20k_parquet_20261203',
+        name='eii_twist_cam4_fullft_41repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs16ga16_20k_parquet_20261203_merge_return',
         project_name='openpi',
         exp_name='twist41_parquet_next_20261203',
         model=pi0_config.Pi0Config(
@@ -4550,7 +4550,7 @@ _CONFIGS.append(
                     subtask_dropout_probability=0.2,
                     bottle_description_dropout_probability=0.2,
                     split_seed=20261119,
-                    summary_cache_path='/data/eii-platform/training-users/lyl/runs/d805db6009aa481990922cc67163628c/conditioning/memory.json',
+                    summary_cache_path='/data/eii/twist-return-pose-20261203/memory.json',
                 ),
                 adapt_to_pi=True,
                 use_delta_joint_actions=True,
@@ -4569,7 +4569,7 @@ _CONFIGS.append(
         overwrite=False,
         resume=False,
         wandb_enabled=False,
-        policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        policy_metadata={'conditioning': 'merged_disposal_return_20261203', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist40_plus_jia_long_qwen37_full_twist', 'source103_base': 'ca82780', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )

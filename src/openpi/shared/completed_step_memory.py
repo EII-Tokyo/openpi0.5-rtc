@@ -92,6 +92,14 @@ SUBTASKS = [{'id': 'pickup',
                          'left-facing opening, otherwise pickup; do not infer this instant from coarse '
                          'return labels.',
   'memory_en': ''}]
+# Extended disposal/release tasks are used only when the corresponding source EP contains a return.
+_RETURN_SUFFIX = ' Return to initial pose.'
+_RETURN_STAGE_IDS = ('both_bins', 'bottle_bin', 'release', 'cap_bin')
+RETURN_STAGES = {
+    stage['current_task'] + _RETURN_SUFFIX: stage for stage in SUBTASKS if stage['id'] in _RETURN_STAGE_IDS
+}
+
+
 CURRENT_TASKS=tuple(s['current_task'] for s in SUBTASKS)
 HOME_EMPTY=next(s['current_task'] for s in SUBTASKS if s['id']=='home_empty')
 HOME_RESET=next(s['current_task'] for s in SUBTASKS if s['id']=='joint_reset')
@@ -104,8 +112,13 @@ def normalize_subtask(task, *, return_context=None):
         if return_context=='empty_table':return HOME_EMPTY
         if return_context=='bottles_remain':return HOME_RESET
         raise ValueError('Return task needs verified table-occupancy context; do not guess')
+    if task in RETURN_STAGES:
+        return task
     for stage in SUBTASKS:
         if task==stage['current_task'] or task in stage['aliases']:return stage['current_task']
+    for combined, stage in RETURN_STAGES.items():
+        if any(task == alias.rstrip('.') + '.' + _RETURN_SUFFIX for alias in stage['aliases']):
+            return combined
     raise ValueError('Unmapped human subtask: '+task)
 
 
@@ -132,5 +145,5 @@ def validate_completed_progress(previous,new,*,cycle_complete=False):
 
 def completed_record_for_task(task, *, return_context=None):
     task=normalize_subtask(task,return_context=return_context)
-    stage=next(s for s in SUBTASKS if task==s['current_task'])
+    stage = RETURN_STAGES.get(task) or next(s for s in SUBTASKS if task == s['current_task'])
     return stage['memory_en']

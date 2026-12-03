@@ -1,6 +1,6 @@
 """Causal completed-stage targets from human task boundaries, without scene-state fields."""
 from openpi.shared.long_memory import parse_annotation
-from openpi.shared.completed_step_memory import CURRENT_TASKS,HOME_EMPTY,HOME_RESET,normalize_subtask,completed_record_for_task,parse_completed_memory,ADJUSTMENT_ONLY_LABELS
+from openpi.shared.completed_step_memory import CURRENT_TASKS,HOME_EMPTY,HOME_RESET,normalize_subtask,completed_record_for_task,parse_completed_memory,ADJUSTMENT_ONLY_LABELS,RETURN_STAGES
 TASK_CATALOG_VERSION='eight_tasks_merged_adjust_pickup_v5_20261121'
 
 
@@ -11,11 +11,11 @@ def episode_updates(rows, *, generic_return_context=None):
         if fields is None:
             missing.append(int(row['frame_index']));continue
         desc,raw_task=fields
-        task=normalize_subtask(raw_task,return_context=generic_return_context)
+        task=normalize_subtask(raw_task,return_context=row.get("return_context", generic_return_context))
         context='bottles_remain' if task==HOME_RESET else 'empty_table' if task==HOME_EMPTY else None
         # A newly human-labeled pickup starts a new target; it does not prove home arrival.
         starter_tasks={CURRENT_TASKS[0]}
-        terminal_tasks={HOME_EMPTY,HOME_RESET,*CURRENT_TASKS[2:6]}
+        terminal_tasks={HOME_EMPTY,HOME_RESET,*CURRENT_TASKS[2:6],*RETURN_STAGES}
         # Raw adjust/pickup boundaries are internal to one canonical task and bottle cycle.
         new_target=task in starter_tasks and bool(last_task) and (
             last_task in terminal_tasks or
