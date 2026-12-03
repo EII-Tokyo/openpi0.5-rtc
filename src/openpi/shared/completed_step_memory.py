@@ -96,7 +96,9 @@ SUBTASKS = [{'id': 'pickup',
 _RETURN_SUFFIX = ' Return to initial pose.'
 _RETURN_STAGE_IDS = ('both_bins', 'bottle_bin', 'release', 'cap_bin')
 RETURN_STAGES = {
-    stage['current_task'] + _RETURN_SUFFIX: stage for stage in SUBTASKS if stage['id'] in _RETURN_STAGE_IDS
+    (stage['current_task'] if stage['id'] != 'cap_bin' else 'Pick up a cap and place it in the right trash bin.')
+    + _RETURN_SUFFIX: (stage if stage['id'] != 'cap_bin' else {**stage, 'memory_en': COMPLETED_FACTS['cap_bin']})
+    for stage in SUBTASKS if stage['id'] in _RETURN_STAGE_IDS
 }
 
 
