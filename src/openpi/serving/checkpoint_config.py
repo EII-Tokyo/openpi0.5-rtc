@@ -50,7 +50,16 @@ def checkpoint_config(checkpoint_dir, config_name=None, *, verify=True):
     pipeline = config.data.transform_pipeline
     if pipeline is None:
         raise ValueError('Checkpoint needs an ALOHA transform pipeline')
-    pipeline = dataclasses.replace(pipeline, assets=dataclasses.replace(pipeline.assets, assets_dir=str(root/'assets')))
+    # These snapshots trained with independent metadata lines in prompt_metadata.py.
+    multiline_prompt_metadata = name in {
+        "eii_twist_cam4_fullft_33repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs16ga16_20k_lines_20261127",
+        "eii_twist_cam4_fullft_41repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs16ga16_20k_unscrew_tail50_20261202",
+    }
+    pipeline = dataclasses.replace(
+        pipeline,
+        assets=dataclasses.replace(pipeline.assets, assets_dir=str(root / "assets")),
+        multiline_prompt_metadata=pipeline.multiline_prompt_metadata or multiline_prompt_metadata,
+    )
     config = dataclasses.replace(config, data=dataclasses.replace(config.data, transform_pipeline=pipeline))
     if tuple(config.model.image_keys) != tuple(pipeline.raw_image_keys):
         raise ValueError('Model cameras differ from training input pipeline')
@@ -70,6 +79,7 @@ def runtime_metadata(config, root):
     pipeline = config.data.transform_pipeline
     return {
         'adapt_to_pi': bool(pipeline.adapt_to_pi),
+        'multiline_prompt_metadata': pipeline.multiline_prompt_metadata,
         'long_memory': dataclasses.asdict(pipeline.long_memory) if getattr(pipeline, "long_memory", None) is not None else None,
         'task_catalog_version': (getattr(config, 'policy_metadata', None) or {}).get('conditioning', ''),
         'action_horizon': config.model.action_horizon,

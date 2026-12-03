@@ -472,6 +472,7 @@ class AlohaTransformPipeline:
     use_delta_joint_actions: bool = True
     action_dim: int = ALOHA_MODEL_ACTION_DIM
     language_source: Literal["task", "subtask_instruction"] = "task"
+    multiline_prompt_metadata: bool = False
     norm_stats: dict[str, NormStats] | None = dataclasses.field(init=False, repr=False, compare=False)
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
@@ -554,7 +555,7 @@ class AlohaTransformPipeline:
                 Normalize(self._require_norm_stats(), use_quantiles=self.use_quantile_norm),
                 ResizeImages(*self.image_resolution),
                 TokenizePrompt(
-                    _tokenizer.PaligemmaTokenizer(self.max_token_len),
+                    _tokenizer.PaligemmaTokenizer(self.max_token_len, multiline_prompt_metadata=self.multiline_prompt_metadata),
                     discrete_state_input=self.discrete_state_input,
                     joint_position_history=self.joint_position_history,
                     long_memory=self.long_memory,

@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 import os
 from typing import Any
@@ -14,8 +15,9 @@ from openpi.shared.prompt_metadata import camera_low_prompt, prompt_metadata_suf
 
 
 class PaligemmaTokenizer:
-    def __init__(self, max_len: int = 48):
+    def __init__(self, max_len: int = 48, *, multiline_prompt_metadata: bool = False):
         self._max_len = max_len
+        self._multiline_prompt_metadata = multiline_prompt_metadata
 
         path = download.maybe_download("gs://big_vision/paligemma_tokenizer.model", gs={"token": "anon"})
         with path.open("rb") as f:
@@ -36,17 +38,29 @@ class PaligemmaTokenizer:
         joint_history_settings=None,
     ) -> tuple[np.ndarray, np.ndarray]:
         cleaned_text = prompt.strip().replace("_", " ").replace("\n", " ")
-        cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
-        cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
+        cleaned_text = camera_low_prompt(cleaned_text, camera_low_position, multiline=self._multiline_prompt_metadata)
+        cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid, multiline=self._multiline_prompt_metadata)
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt
-            cleaned_text += "\n" + memory_prompt(decode_memory(long_memory))
+            memory = decode_memory(long_memory)
+            if self._multiline_prompt_metadata:
+                memory = dataclasses.replace(
+                    memory,
+                    memory=memory.memory.rstrip().removesuffix("."),
+                    current_task=memory.current_task.rstrip().removesuffix("."),
+                )
+            cleaned_text += "\n" + memory_prompt(memory)
+        multiline = self._multiline_prompt_metadata and "\n" in cleaned_text
+        if multiline:
+            cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))
         if state is not None:
             # This is the Pi05 format, where the state is part of the discrete language input.
             discretized_state = np.digitize(state, bins=np.linspace(-1, 1, 256 + 1)[:-1]) - 1
             state_str = " ".join(map(str, discretized_state))
             # Legacy subtask labels are accepted but ignored; quality is a rating.
-            full_prompt = f"Task: {cleaned_text}, State: {state_str};\nAction: "
+            state_separator = "\n" if multiline else ", "
+            state_prompt = f"Task: {cleaned_text}{state_separator}State: {state_str};"
+            full_prompt = f"{state_prompt}\nAction: "
             tokens = self._tokenizer.encode(full_prompt, add_bos=True)
         else:
             # This is the Pi0 format, where the state is part of the continuous action expert input.
@@ -61,7 +75,7 @@ class PaligemmaTokenizer:
             mapped = self._tokenizer.vocab_size() - 1 - 128 - history_tokens
             if np.any(mapped < 0):
                 raise ValueError("FAST token outside VLM vocabulary")
-            header = f"Task: {cleaned_text}, State: {state_str};\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
+            header = f"{state_prompt}\nPosition history {joint_history_settings.seconds}s {joint_history_settings.sample_hz}Hz: "
             tokens = (self._tokenizer.encode(header, add_bos=True) + mapped.tolist()
                       + self._tokenizer.encode(";\nAction: "))
             if len(tokens) > self._max_len:
