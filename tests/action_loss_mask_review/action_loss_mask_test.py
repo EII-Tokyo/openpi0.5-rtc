@@ -97,6 +97,42 @@ def test_real_model_loss_mask_gradient_and_zero_safe(rtc):
     assert np.isfinite(np.asarray(old)).all()
 
 
+@pytest.mark.parametrize("rtc", [False, True])
+@pytest.mark.parametrize("use_action_mask", [False, True])
+def test_rtc_clean_prefix_and_union_of_excluded_loss_positions(rtc, use_action_mask):
+    tiny = loss_fixture(rtc)
+    embed_suffix = tiny.embed_suffix
+    seen = {}
+
+    def capture_suffix(observation, actions, timestep):
+        seen.update(actions=np.asarray(actions), timestep=np.asarray(timestep))
+        return embed_suffix(observation, actions, timestep)
+
+    tiny.embed_suffix = capture_suffix
+    rng = next(
+        jax.random.key(seed)
+        for seed in range(100)
+        if int(jax.random.randint(jax.random.fold_in(jax.random.key(seed), 0), (), 0, 11)) == 10
+    )
+    actions = jnp.ones((1, 50, 4))
+    action_valid = jnp.ones((1, 50), dtype=bool).at[0, jnp.array([5, 14])].set(False)
+    observation = make_observation(action_valid if use_action_mask else None)
+    loss = Pi0.compute_loss(tiny, rng, observation, actions, train=True)
+    expected_valid = np.ones((1, 50), dtype=bool)
+    if rtc:
+        expected_valid[:, :10] = False
+        np.testing.assert_array_equal(seen["timestep"][0, :10], np.zeros(10))
+        np.testing.assert_array_equal(seen["actions"][0, :10], actions[0, :10])
+        assert np.all(seen["timestep"][0, 10:] > 0)
+        assert not np.array_equal(seen["actions"][0, 10:], actions[0, 10:])
+    if use_action_mask:
+        expected_valid[0, [5, 14]] = False
+    _, noise_rng, _ = jax.random.split(rng, 3)
+    base_loss = np.asarray(jnp.mean((jax.random.normal(noise_rng, actions.shape) - actions) ** 2, axis=-1))
+    scale = 50 / expected_valid.sum() if use_action_mask else 1.0
+    np.testing.assert_allclose(loss, np.where(expected_valid, base_loss * scale, 0.0), rtol=1e-6)
+
+
 def test_repack_and_aloha_preserve_full_vector():
     mask=np.arange(50)<24
     out=RepackTransform({'state':'state'},optional_keys=('action_loss_mask',))({'state':np.zeros(14),'action_loss_mask':mask})
@@ -148,9 +184,6 @@ def test_long_memory_keeps_unlabeled_and_tail_starts_in_training_episodes(tmp_pa
     result = ds[9]
     assert result["index"] == 9
     assert json.loads(result["long_memory"]) == state | {"current_task": ""}
-    legacy = LongMemoryDataset(samples, raw_dataset=raw, settings=settings,
-                               legacy_start_mask=np.ones(20, dtype=bool))
-    assert legacy.train_mask.tolist() == [True] * 9 + [False] * 11
 
 
 def test_unlabeled_starts_supervise_only_their_action_segment():

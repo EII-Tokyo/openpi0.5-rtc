@@ -47,30 +47,20 @@ def _load_repo_arrays(repo_id: str) -> tuple[lerobot_dataset.LeRobotDatasetMetad
     state_parts: list[np.ndarray] = []
     action_parts: list[np.ndarray] = []
     episode_parts: list[np.ndarray] = []
-    trainable_parts: list[np.ndarray] = []
 
     for parquet_file in parquet_files:
-        columns = pq.ParquetFile(parquet_file).schema.names
-        read_columns = ["observation.state", "action", "episode_index"]
-        if "is_for_training" in columns:
-            read_columns.append("is_for_training")
         table = pq.read_table(
             parquet_file,
-            columns=read_columns,
+            columns=["observation.state", "action", "episode_index"],
         )
         state_parts.append(np.asarray(table["observation.state"].to_pylist(), dtype=np.float32))
         action_parts.append(np.asarray(table["action"].to_pylist(), dtype=np.float32))
         episode_parts.append(np.asarray(table["episode_index"].to_pylist(), dtype=np.int64))
-        if "is_for_training" in read_columns:
-            trainable_parts.append(np.asarray(table["is_for_training"].to_pylist(), dtype=bool))
-        else:
-            trainable_parts.append(np.ones(table.num_rows, dtype=bool))
 
     arrays = {
         "state": np.concatenate(state_parts, axis=0),
         "action": np.concatenate(action_parts, axis=0),
         "episode_index": np.concatenate(episode_parts, axis=0),
-        "is_for_training": np.concatenate(trainable_parts, axis=0),
     }
     return meta, arrays
 
@@ -91,20 +81,6 @@ def _episode_bounds(episode_index: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         starts[start:end] = start
         ends[start:end] = end
     return starts, ends
-
-
-def _sample_effective_indices(is_for_training: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    effective_indices = np.arange(len(is_for_training), dtype=np.int64)
-    invalid = ~is_for_training
-    if not invalid.any():
-        return effective_indices
-
-    trainable_indices = np.flatnonzero(is_for_training)
-    if len(trainable_indices) == 0:
-        raise ValueError("Dataset has no samples with is_for_training=true.")
-    sampled = rng.integers(len(trainable_indices), size=int(invalid.sum()))
-    effective_indices[invalid] = trainable_indices[sampled]
-    return effective_indices
 
 
 def _apply_state_action_transforms(
@@ -136,13 +112,11 @@ def compute_parquet_norm_stats(
     *,
     max_frames: int | None = None,
     chunk_size: int = 8192,
-    seed: int = 0,
 ) -> dict[str, normalize.NormStats]:
     repo_ids = _get_repo_ids(data_config)
     base_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=True)
     base_fps = float(base_meta.fps)
     stats = {key: normalize.RunningStats() for key in ("state", "actions")}
-    rng = np.random.default_rng(seed)
 
     total_frames = 0
     repo_lengths: list[int] = []
@@ -164,14 +138,11 @@ def compute_parquet_norm_stats(
         repo_fps = float(meta.fps)
         delta_indices = np.asarray([round((t / base_fps) * repo_fps) for t in range(action_horizon)], dtype=np.int64)
         episode_start, episode_end = _episode_bounds(arrays["episode_index"])
-        effective_indices = _sample_effective_indices(arrays["is_for_training"], rng)
-
         num_rows = min(repo_len, remaining)
-        effective_indices = effective_indices[:num_rows]
 
         for start in range(0, num_rows, chunk_size):
             end = min(start + chunk_size, num_rows)
-            batch_indices = effective_indices[start:end]
+            batch_indices = np.arange(start, end, dtype=np.int64)
             state_batch = arrays["state"][batch_indices].copy()
             action_indices = batch_indices[:, None] + delta_indices[None, :]
             action_indices = np.clip(
@@ -195,7 +166,6 @@ def main(
     config_name: str,
     max_frames: int | None = None,
     parquet_chunk_size: int = 8192,
-    seed: int = 0,
 ):
     config = _config.get_config(config_name)
     data_config = config.data
@@ -204,7 +174,6 @@ def main(
         config.model.action_horizon,
         max_frames=max_frames,
         chunk_size=parquet_chunk_size,
-        seed=seed,
     )
 
     output_path = Path(data_config.transform_pipeline.assets.assets_dir) / data_config.transform_pipeline.assets.asset_id

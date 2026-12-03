@@ -57,16 +57,13 @@ class ActionLossMaskDataset:
                     raise ValueError('Action masking requires dense verified source indices')
                 if mask_subtask_boundaries:
                     stages = []
-                    known = []
                     for label in table['subtask']:
                         fields = parse_annotation(label)
-                        known.append(fields is not None)
                         stages.append(fields[1] if fields is not None else None)
                 else:
                     stages = [''] * len(indices)
-                    known = [True] * len(indices)
                 episode_ends, stage_ends = segment_ends(table['episode_index'], stages)
-                cache[base.repo_id] = (episode_ends, stage_ends, np.asarray(known, dtype=bool), mask_padding)
+                cache[base.repo_id] = (episode_ends, stage_ends, mask_padding)
             self.tables.append(cache[base.repo_id])
 
     def __len__(self):
@@ -78,11 +75,9 @@ class ActionLossMaskDataset:
         source_index = int(sample['index'])
         if not 0 <= dataset_index < len(self.tables):
             raise ValueError("Returned sample has an invalid dataset index")
-        episode_ends, stage_ends, known_stages, mask_padding = self.tables[dataset_index]
-        if not 0 <= source_index < len(known_stages):
+        episode_ends, stage_ends, mask_padding = self.tables[dataset_index]
+        if not 0 <= source_index < len(episode_ends):
             raise ValueError("Returned sample has an invalid source index")
-        if not known_stages[source_index]:
-            raise ValueError("Returned training sample has no annotated subtask")
         valid, padded = action_loss_mask(
             source_index, self.horizon, int(episode_ends[source_index]), int(stage_ends[source_index]),
             mask_padded_actions=mask_padding[source_index],

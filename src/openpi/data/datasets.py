@@ -1,13 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-import logging
-from pathlib import Path
 from typing import Protocol, SupportsIndex, TypeVar
 
 import jax
 import numpy as np
-import pyarrow.parquet as pq
 import torch
 
 import openpi.training.config as _config
@@ -86,66 +83,6 @@ class TransformedDataset(Dataset[T_co]):
 
     def __len__(self) -> int:
         return len(self._dataset)
-
-
-class _LegacyStartFilter(Dataset[T_co]):
-    """Redirect indices marked as not-for-training to random trainable samples."""
-
-    def __init__(self, dataset: Dataset, trainable_mask=None):
-        self._dataset = dataset
-        self._trainable_mask = self._build_trainable_mask(dataset) if trainable_mask is None else trainable_mask
-        self._trainable_indices = np.flatnonzero(self._trainable_mask)
-        if len(self._trainable_indices) == 0:
-            raise ValueError("Dataset has no samples with is_for_training=true.")
-
-    def __getitem__(self, index: SupportsIndex) -> T_co:
-        idx = index.__index__()
-        if idx < 0 or idx >= len(self):
-            raise IndexError(f"Index {idx} out of bounds for dataset of length {len(self)}.")
-        if not self._trainable_mask[idx]:
-            idx = int(self._trainable_indices[torch.randint(len(self._trainable_indices), (1,)).item()])
-        return self._dataset[idx]
-
-    def __len__(self) -> int:
-        return len(self._dataset)
-
-    @classmethod
-    def _build_trainable_mask(cls, dataset: Dataset) -> np.ndarray:
-        if isinstance(dataset, lerobot_dataset.MultiLeRobotDataset):
-            masks = [cls._build_lerobot_mask(ds) for ds in dataset._datasets]
-            return np.concatenate(masks, axis=0) if masks else np.zeros(0, dtype=bool)
-        if isinstance(dataset, lerobot_dataset.LeRobotDataset):
-            return cls._build_lerobot_mask(dataset)
-        return np.ones(len(dataset), dtype=bool)
-
-    @staticmethod
-    def _build_lerobot_mask(dataset: lerobot_dataset.LeRobotDataset) -> np.ndarray:
-        mask = np.ones(len(dataset), dtype=bool)
-        found_column = False
-        parquet_files = sorted(Path(dataset.root).glob("data/**/*.parquet"))
-        for parquet_file in parquet_files:
-            pf = pq.ParquetFile(parquet_file)
-            if "is_for_training" not in pf.schema.names:
-                continue
-            found_column = True
-            table = pf.read(columns=["index", "is_for_training"])
-            indices = np.asarray(table.column("index").to_pylist(), dtype=np.int64)
-            values = np.asarray(table.column("is_for_training").to_pylist(), dtype=bool)
-            mask[indices] = values
-        if found_column:
-            logging.info(
-                "Loaded is_for_training mask for %s: %d/%d trainable",
-                dataset.repo_id,
-                int(mask.sum()),
-                len(mask),
-            )
-        else:
-            logging.info(
-                "Dataset %s has no is_for_training column locally; treating all %d samples as trainable",
-                dataset.repo_id,
-                len(mask),
-            )
-        return mask
 
 
 class TemporalFrameStackDataset(Dataset[dict]):
@@ -240,6 +177,7 @@ class TemporalFrameStackDataset(Dataset[dict]):
     def _load_temporal_metadata(
         cls, dataset: Dataset
     ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+        _load_legacy_reader()
         episode_indices = cls._get_column(dataset, "episode_index")
         frame_indices = cls._get_column(dataset, "frame_index")
         timestamps = cls._get_column(dataset, "timestamp", dtype=np.float64)
@@ -352,9 +290,9 @@ class JointPositionHistoryDataset(Dataset[dict]):
     def __init__(self, dataset, *, raw_dataset, settings, trainable_mask):
         self._dataset = dataset
         self.settings = settings
-        self._valid = np.asarray(trainable_mask, dtype=bool)
-        self._trainable_indices = np.flatnonzero(self._valid)
-        if not len(self._trainable_indices):
+        self._valid = None if trainable_mask is None else np.asarray(trainable_mask, dtype=bool)
+        self._trainable_indices = None if self._valid is None else np.flatnonzero(self._valid)
+        if self._trainable_indices is not None and not len(self._trainable_indices):
             raise ValueError("No trainable samples for joint history")
         self._episodes, self._frames, self._timestamps, self._datasets = TemporalFrameStackDataset._load_temporal_metadata(raw_dataset)
         def positions(base):
@@ -376,7 +314,7 @@ class JointPositionHistoryDataset(Dataset[dict]):
         idx = index.__index__()
         if idx < 0 or idx >= len(self):
             raise IndexError(idx)
-        if not self._valid[idx]:
+        if self._valid is not None and not self._valid[idx]:
             idx = int(self._trainable_indices[torch.randint(len(self._trainable_indices), (1,)).item()])
         start = idx - int(self._frames[idx])
         if (start < 0 or np.any(self._episodes[start:idx+1] != self._episodes[idx])
@@ -447,8 +385,6 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         return dataset
 
     _load_legacy_reader()
-    if data_config.include_episode_tail_starts and not data_config.use_action_loss_mask:
-        raise ValueError("Tail-start restoration requires per-action loss masking")
     repo_ids = data_config.repo_ids
     if not repo_ids:
         raise ValueError("repo_ids must be non-empty. Cannot create dataset.")
@@ -457,26 +393,17 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
     dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
     raw_dataset = dataset
-    trainable_mask = _LegacyStartFilter._build_trainable_mask(dataset)
-    if data_config.include_episode_tail_starts:
-        from openpi.data.action_loss_mask import segment_ends
-        tail_masks = []
-        for base in raw_dataset._datasets:
-            episodes = base.hf_dataset["episode_index"]
-            ends, _ = segment_ends(episodes, [""] * len(episodes))
-            tail_masks.append(ends - np.arange(len(ends)) <= action_horizon)
-        trainable_mask |= np.concatenate(tail_masks)
+    train_episodes = None
     if data_config.train_episode_indices is not None:
-        episode_mask = np.concatenate([
+        train_episodes = np.concatenate([
             training_episode_mask(ds.repo_id, ds.hf_dataset["episode_index"], data_config.train_episode_indices)
             for ds in raw_dataset._datasets
         ])
-        trainable_mask &= episode_mask
     transform_pipeline = data_config.transform_pipeline
     if transform_pipeline.high_camera_mosaic is not None:
         dataset = HighCameraMosaicDataset(
             dataset, fps=float(fps_meta.fps), settings=transform_pipeline.high_camera_mosaic,
-            trainable_mask=trainable_mask,
+            trainable_mask=train_episodes,
         )
     elif transform_pipeline.video_memory_num_frames > 1:
         dataset = TemporalFrameStackDataset(
@@ -484,23 +411,18 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             fps=float(fps_meta.fps),
             num_frames=transform_pipeline.video_memory_num_frames,
             stride_seconds=transform_pipeline.video_memory_stride_seconds,
-            trainable_mask=trainable_mask,
+            trainable_mask=train_episodes,
         )
-    else:
-        dataset = _LegacyStartFilter(dataset, trainable_mask=trainable_mask)
 
     if transform_pipeline.joint_position_history is not None:
         dataset = JointPositionHistoryDataset(dataset, raw_dataset=raw_dataset,
-            settings=transform_pipeline.joint_position_history, trainable_mask=trainable_mask)
+            settings=transform_pipeline.joint_position_history, trainable_mask=train_episodes)
     if transform_pipeline.long_memory is not None:
         from openpi.data.long_memory import LongMemoryDataset
-        dataset = LongMemoryDataset(
-            dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory,
-            legacy_start_mask=trainable_mask,
-        )
-    if data_config.train_episode_indices is not None:
-        # Preserve original indices inside temporal/history wrappers; expose only eligible training starts.
-        dataset = torch.utils.data.Subset(dataset, np.flatnonzero(trainable_mask).tolist())
+        dataset = LongMemoryDataset(dataset, raw_dataset=raw_dataset, settings=transform_pipeline.long_memory)
+        train_episodes = dataset.train_mask if train_episodes is None else train_episodes & dataset.train_mask
+    if train_episodes is not None:
+        dataset = torch.utils.data.Subset(dataset, np.flatnonzero(train_episodes))
     if data_config.use_action_loss_mask:
         from openpi.data.action_loss_mask import ActionLossMaskDataset
         dataset = ActionLossMaskDataset(dataset, raw_dataset, action_horizon,

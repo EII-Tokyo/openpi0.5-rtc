@@ -17,7 +17,6 @@ def build(repo_list,root,cache_path,output):
         grouped=collections.defaultdict(list)
         for file in sorted((root/repo/'data').rglob('*.parquet')):
             pf=pq.ParquetFile(file);columns=['episode_index','frame_index','timestamp','subtask','index']
-            if 'is_for_training' in pf.schema_arrow.names:columns.append('is_for_training')
             for row in pf.read(columns=columns).to_pylist():grouped[int(row['episode_index'])].append(row)
         for ep,rows in grouped.items():
             rows.sort(key=lambda r:r['frame_index']);updates=cache['episodes'].get(repo,{}).get(str(ep))
@@ -40,7 +39,6 @@ def build(repo_list,root,cache_path,output):
                         target=float(row['timestamp'])+offset
                         if target<=ts[-1]:candidates.add(min(range(len(ts)),key=lambda j:abs(ts[j]-target)))
             for i in sorted(candidates):
-                if not rows[i].get('is_for_training',True):continue
                 now=ts[i];target=timeline.at(now)
                 prior=condition_at(timeline,now,settings,training=True,rng=rng)
                 vi=video_indices(ts,now,seconds=settings.video_seconds,hz=settings.video_hz)

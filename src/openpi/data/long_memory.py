@@ -11,9 +11,8 @@ from openpi.shared.long_memory import MemoryTimeline, condition_at, encode_memor
 
 
 class LongMemoryDataset:
-    def __init__(self, dataset, *, raw_dataset, settings, legacy_start_mask=None):
+    def __init__(self, dataset, *, raw_dataset, settings):
         self._dataset = dataset
-        self._legacy_reader = legacy_start_mask is not None
         self.settings = settings
         self.timelines = {}
         cache=json.loads(Path(settings.summary_cache_path).read_text())
@@ -26,17 +25,10 @@ class LongMemoryDataset:
         seen=set()
         bases = getattr(raw_dataset, "_datasets", [raw_dataset])
         self.repo_ids = [base.repo_id for base in bases]
-        row_offset = 0
-        if self._legacy_reader and len(legacy_start_mask) != len(raw_dataset):
-            raise ValueError("Legacy start mask must align with every weighted source row")
         for dataset_index, base in enumerate(bases):
             table = base.hf_dataset
             episodes = np.asarray(table["episode_index"], dtype=np.int64)
             mask = np.ones(len(episodes), dtype=bool)
-            if self._legacy_reader:
-                stop = row_offset + len(episodes)
-                mask &= legacy_start_mask[row_offset:stop]
-                mask &= np.asarray([parse_annotation(label) is not None for label in table["subtask"]], dtype=bool)
             # Consecutive runs, not episode ID alone, protect against malformed concatenations.
             boundaries = np.r_[0, np.flatnonzero(np.diff(episodes)) + 1, len(episodes)]
             for start, end in zip(boundaries[:-1], boundaries[1:], strict=True):
@@ -49,7 +41,6 @@ class LongMemoryDataset:
                 if episode_split(base.repo_id, key[1], settings.split_seed) != "train":
                     mask[start:end] = False
             masks.append(mask)
-            row_offset += len(episodes)
         self.train_mask = np.concatenate(masks)
         self.train_indices = np.flatnonzero(self.train_mask)
         if not len(self.train_indices):
@@ -77,8 +68,6 @@ class LongMemoryDataset:
         # The instruction is this frame's actual annotation, independent of memory corruption.
         fields = parse_annotation(sample["subtask"])
         if fields is None:
-            if self._legacy_reader:
-                raise ValueError("Sample has no annotated current task")
             clean = dataclasses.replace(clean, current_task="")
         else:
             from openpi.shared.completed_step_memory import normalize_subtask
