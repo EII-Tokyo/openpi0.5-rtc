@@ -32,3 +32,18 @@ def test_simultaneous_mistakes_are_order_independent_and_keep_one_task_line():
     assert action_stage_text("Unscrew.", "Missed + Twisted") == "Unscrew [Mistake: Missed + Twisted]"
     _, ends, _ = action_stage_bounds([0, 0], ["Unscrew.", "Unscrew"], ["false", "false"])
     np.testing.assert_array_equal(ends, [1, 2])
+
+
+def test_failed_unscrew_return_stays_separate_and_disposal_return_still_merges():
+    from openpi.data.merge_return_stages import merge_return_stages
+
+    return_label = "One bottle has been processed: Return to initial pose"
+    labels, merges = merge_return_stages(
+        [0,0,1,1], ["Unscrew cap", return_label, "Bottle to left trash bin", return_label],
+        keep_unpaired_returns=True,
+    )
+    assert labels[:2] == ["Unscrew cap", return_label]
+    assert labels[2] == labels[3] == "Bottle to left trash bin. Return to initial pose."
+    assert len(merges) == 1
+    _, ends, _ = action_stage_bounds([0,0,1,1],labels,["false"]*4)
+    np.testing.assert_array_equal(ends,[1,2,4,4])

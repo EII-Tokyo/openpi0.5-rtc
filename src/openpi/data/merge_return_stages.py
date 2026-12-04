@@ -14,7 +14,7 @@ PRECEDING_STAGES = frozenset({
 })
 
 
-def merge_return_stages(episode_ids, labels):
+def merge_return_stages(episode_ids, labels, *, keep_unpaired_returns=False):
     """Return the new labels and the original boundaries of each merged pair."""
     merged = list(labels)
     boundaries = []
@@ -24,13 +24,15 @@ def merge_return_stages(episode_ids, labels):
     for (episode, label), group in groupby(keys):
         end = start + sum(1 for _ in group)
         if label in RETURN_LABELS:
-            if previous is None or previous[0] != episode or previous[1] not in PRECEDING_STAGES:
+            has_disposal = previous is not None and previous[0] == episode and previous[1] in PRECEDING_STAGES
+            if has_disposal:
+                first = previous[2]
+                combined = previous[1] + RETURN_SUFFIX
+                merged[first:end] = [combined] * (end - first)
+                boundaries.append((episode, first, start, end, combined))
+            elif not keep_unpaired_returns:
                 raise ValueError(f"EP {episode}, row {start}: unexpected predecessor {previous!r} for {label}")
-            predecessor = previous[1]
-            first = previous[2]
-            combined = predecessor + RETURN_SUFFIX
-            merged[first:end] = [combined] * (end - first)
-            boundaries.append((episode, first, start, end, combined))
+            # Reviewed failures can return directly after a failed attempt. Keep that boundary visible.
         previous = (episode, label, start)
         start = end
     return merged, boundaries

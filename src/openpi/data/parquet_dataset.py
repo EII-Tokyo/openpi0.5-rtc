@@ -13,7 +13,7 @@ from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
 from openpi.data.action_stage import action_stage_bounds, normalize_mistake
-from openpi.data.merge_return_stages import merge_return_stages
+from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
@@ -72,7 +72,9 @@ class ParquetRepo:
         self.merged_return_boundaries = []
         if merge_disposal_return:
             # Apply the conditioning change in memory, after validating the pinned source labels.
-            merged_labels, self.merged_return_boundaries = merge_return_stages(episode_ids, self.labels)
+            merged_labels, self.merged_return_boundaries = merge_return_stages(
+                episode_ids, self.labels, keep_unpaired_returns=use_action_stage
+            )
             annotations = self.hf_dataset["subtask"].copy()
             for _, start, _, end, label in self.merged_return_boundaries:
                 for index in range(start, end):
@@ -82,6 +84,10 @@ class ParquetRepo:
             self.hf_dataset["subtask"] = annotations
             self.labels = merged_labels
             self.stage_end, _ = subtask_bounds(episode_ids, self.labels)
+        self.unpaired_returns = sum(
+            label in RETURN_LABELS and (i == 0 or episode_ids[i] != episode_ids[i-1] or self.labels[i-1] != label)
+            for i, label in enumerate(self.labels)
+        ) if use_action_stage else 0
         self.action_stages = None
         self.mistakes = None
         if use_action_stage:
