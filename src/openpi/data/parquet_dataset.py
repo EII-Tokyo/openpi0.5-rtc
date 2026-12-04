@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
-from openpi.data.action_stage import action_stage_bounds, normalize_mistake
+from openpi.data.action_stage import action_stage_bounds, legacy_mistake, normalize_mistake
 from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
@@ -32,7 +32,14 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
         has_mistake = "mistake" in parquet.schema_arrow.names
         table = parquet.read(columns=[*columns, "mistake"] if has_mistake else columns)
         annotations = table["mistake"].to_pylist() if has_mistake else [None] * len(table)
-        values = pa.array([normalize_mistake(value) for value in annotations], type=pa.string())
+        # A missing mistake column in an older export can still carry explicit good/bad slices.
+        values = pa.array(
+            [
+                normalize_mistake(value) or legacy_mistake(subtask)
+                for value, subtask in zip(annotations, table["subtask"].to_pylist(), strict=True)
+            ],
+            type=pa.string(),
+        )
         if has_mistake:
             table = table.set_column(table.schema.get_field_index("mistake"), "mistake", values)
         else:

@@ -47,3 +47,33 @@ def test_failed_unscrew_return_stays_separate_and_disposal_return_still_merges()
     assert len(merges) == 1
     _, ends, _ = action_stage_bounds([0,0,1,1],labels,["false"]*4)
     np.testing.assert_array_equal(ends,[1,2,4,4])
+
+
+def test_reads_explicit_and_legacy_mistakes_in_parquet(tmp_path):
+    import json
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from openpi.data.parquet_dataset import read_shards
+
+    directory = tmp_path / "data"
+    directory.mkdir()
+    labels = ["normal", "good action", "bad action", "good action", "bad action"]
+    payloads = [json.dumps({"subtask": "Unscrew", "good_bad_action": label}) for label in labels]
+    pq.write_table(pa.table({"subtask": payloads[:3]}), directory / "0.parquet")
+    pq.write_table(
+        pa.table({"subtask": payloads[3:], "mistake": ["Missed grasp", "false"]}),
+        directory / "1.parquet",
+    )
+
+    rows = read_shards(tmp_path, "data", ["subtask"], include_mistakes=True)
+    stages, ends, _ = action_stage_bounds([0] * 5, ["Unscrew"] * 5, rows["mistake"].to_pylist())
+    assert stages == [
+        "Unscrew",
+        "Unscrew [Mistake: false]",
+        "Unscrew [Mistake: Mistake recorded without a description]",
+        "Unscrew [Mistake: Missed grasp]",
+        "Unscrew [Mistake: false]",
+    ]
+    np.testing.assert_array_equal(ends, [1, 2, 3, 4, 5])

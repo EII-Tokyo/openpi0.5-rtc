@@ -21,6 +21,17 @@ def normalize_mistake(value: str | bool | None) -> str:
     return " + ".join(sorted(parts))
 
 
+def legacy_mistake(subtask: str | None) -> str:
+    """Match the platform exporter for explicit legacy good/bad actions."""
+    if not subtask:
+        return ""
+    action = json.loads(subtask).get("good_bad_action")
+    return {
+        "good action": "false",
+        "bad action": "Mistake recorded without a description",
+    }.get(action, "")
+
+
 @lru_cache(maxsize=2048)
 def action_stage_text(task: str, mistake: str) -> str:
     """Render the entire pair in one current-task line."""
