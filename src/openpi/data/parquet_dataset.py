@@ -12,21 +12,37 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
+from openpi.data.action_stage import action_stage_bounds, normalize_mistake
 from openpi.data.merge_return_stages import merge_return_stages
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
 
 
-def read_shards(root, directory, columns=None):
+def read_shards(root, directory, columns=None, *, include_mistakes=False):
     paths = sorted((root / directory).rglob("*.parquet"))
     if not paths:
         raise ValueError(f"No Parquet shards in {root / directory}")
-    return pa.concat_tables([pq.read_table(path, columns=columns) for path in paths], promote_options="default")
+    if not include_mistakes:
+        return pa.concat_tables([pq.read_table(path, columns=columns) for path in paths], promote_options="default")
+
+    tables = []
+    for path in paths:
+        parquet = pq.ParquetFile(path)
+        has_mistake = "mistake" in parquet.schema_arrow.names
+        table = parquet.read(columns=[*columns, "mistake"] if has_mistake else columns)
+        annotations = table["mistake"].to_pylist() if has_mistake else [None] * len(table)
+        values = pa.array([normalize_mistake(value) for value in annotations], type=pa.string())
+        if has_mistake:
+            table = table.set_column(table.schema.get_field_index("mistake"), "mistake", values)
+        else:
+            table = table.append_column("mistake", values)
+        tables.append(table)
+    return pa.concat_tables(tables, promote_options="default")
 
 
 class ParquetRepo:
-    def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False):
+    def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -38,7 +54,7 @@ class ParquetRepo:
                    "observation.state", "action", SUBTASK_LAST_50]
         if uses_legacy_padding_column(info):
             columns.append(MASK_PADDED_ACTIONS)
-        table = read_shards(self.root, "data", columns)
+        table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
                            for name in ("episode_index", "frame_index", "timestamp", "task_index", "subtask")}
         self.actions = np.asarray(table["action"].to_pylist(), dtype=np.float32)
@@ -66,6 +82,12 @@ class ParquetRepo:
             self.hf_dataset["subtask"] = annotations
             self.labels = merged_labels
             self.stage_end, _ = subtask_bounds(episode_ids, self.labels)
+        self.action_stages = None
+        self.mistakes = None
+        if use_action_stage:
+            self.mistakes = table["mistake"].to_pylist()
+            # The published tail flag describes base subtasks. Compute composite boundaries after validating it.
+            self.action_stages, self.stage_end, _ = action_stage_bounds(episode_ids, self.labels, self.mistakes)
         has_subtask = np.asarray(self.labels, dtype=bool)
         next_unlabeled = np.where(has_subtask, len(table), np.arange(len(table)))
         self.next_unlabeled = np.minimum.accumulate(next_unlabeled[::-1])[::-1]
@@ -149,6 +171,9 @@ class ParquetRepo:
                       action_loss_mask=valid, action_is_pad=padded,
                       task=self.tasks[rows["task_index"][index]],
                       operator=episode.get("operator") or "", camera_low_position=self.position)
+        if self.action_stages is not None:
+            result["action_stage"] = self.action_stages[index]
+            result["mistake"] = self.mistakes[index]
         result["observation.state"] = self.states[index]
         for key in self.cameras:
             result[key] = (self._image(episode, key, index) if key in self.image_columns
@@ -159,12 +184,14 @@ class ParquetRepo:
 class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
-    def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False):
+    def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
+                 use_action_stage=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
         unique = {
-            repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return)
+            repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
+                              use_action_stage=use_action_stage)
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]

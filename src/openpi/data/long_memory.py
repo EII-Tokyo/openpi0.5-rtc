@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
+from openpi.data.action_stage import action_stage_text
+
 from openpi.shared.long_memory import MemoryTimeline, condition_at, encode_memory, episode_split, parse_annotation, memory_augmentation
 
 
@@ -74,6 +76,8 @@ class LongMemoryDataset:
 
             description, subtask = fields
             task = normalize_subtask(subtask, return_context=self.timelines[key].context_at(time_s))
+            if "mistake" in sample:
+                task = action_stage_text(task, sample["mistake"])
             clean = dataclasses.replace(clean, bottle_description=description or clean.bottle_description,
                                         current_task=task)
         clean,memory,augmentation=memory_augmentation(self.timelines[key],time_s,self.settings,training=True,rng=random,clean=clean)

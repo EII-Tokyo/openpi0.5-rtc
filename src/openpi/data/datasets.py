@@ -372,6 +372,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             data_config.repo_ids, pipeline.raw_image_keys, action_horizon,
             mask_subtask_boundaries=data_config.mask_subtask_boundaries,
             merge_disposal_return=data_config.merge_disposal_return,
+            use_action_stage=data_config.use_action_stage,
         )
         train_episodes = None
         if data_config.train_episode_indices is not None:
