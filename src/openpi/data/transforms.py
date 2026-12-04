@@ -1,6 +1,7 @@
 from collections.abc import Callable, Mapping, Sequence
 import dataclasses
 import logging
+import random
 from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar, runtime_checkable
 
 from PIL import Image
@@ -276,6 +277,28 @@ class PrepareJointPositionHistory(DataTransformFn):
 
 
 @dataclasses.dataclass(frozen=True)
+class DropPromptMetadata(DataTransformFn):
+    """Independently omit operator and camera position from training prompts."""
+
+    operator_probability: float
+    camera_low_position_probability: float
+
+    def __post_init__(self) -> None:
+        if not all(0 <= probability <= 1 for probability in (
+            self.operator_probability, self.camera_low_position_probability,
+        )):
+            raise ValueError("Metadata dropout probabilities must be in [0, 1]")
+
+    def __call__(self, data: DataDict) -> DataDict:
+        if self.operator_probability and random.random() < self.operator_probability:
+            data = {**data, "operator": ""}
+        if self.camera_low_position_probability and random.random() < self.camera_low_position_probability:
+            # The empty sentinel also strips a camera position embedded in a legacy task string.
+            data = {**data, "camera_low_position": ""}
+        return data
+
+
+@dataclasses.dataclass(frozen=True)
 class TokenizePrompt(DataTransformFn):
     tokenizer: _tokenizer.PaligemmaTokenizer
     discrete_state_input: bool = False
@@ -472,6 +495,7 @@ class AlohaTransformPipeline:
     use_delta_joint_actions: bool = True
     action_dim: int = ALOHA_MODEL_ACTION_DIM
     language_source: Literal["task", "subtask_instruction"] = "task"
+    metadata_dropout: DropPromptMetadata | None = None
     norm_stats: dict[str, NormStats] | None = dataclasses.field(init=False, repr=False, compare=False)
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
@@ -573,12 +597,14 @@ class AlohaTransformPipeline:
         )
 
     def training_input_transforms(self) -> list[DataTransformFn]:
+        metadata = [] if self.metadata_dropout is None else [self.metadata_dropout]
         return [
             self._validate_input_transform(
                 require_action=True,
                 require_task=True,
             ),
             self.training_repack_transform(include_actions=True),
+            *metadata,
             PromptFromSubtaskInstruction() if self.language_source == "subtask_instruction" else PromptFromLeRobotTask(),
             *self._model_input_transforms(),
         ]

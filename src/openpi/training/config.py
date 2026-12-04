@@ -4672,6 +4672,10 @@ _CONFIGS.append(
                 use_quantile_norm=True,
                 video_memory_num_frames=1,
                 video_memory_stride_seconds=1.0,
+                metadata_dropout=_transforms.DropPromptMetadata(
+                    operator_probability=0.05,
+                    camera_low_position_probability=0.05,
+                ),
                 long_memory=_transforms.LongMemoryConfig(
                     update_seconds=3.0,
                     video_seconds=3.0,
