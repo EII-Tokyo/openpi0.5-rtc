@@ -70,3 +70,22 @@ def test_six_task_aliases_share_one_mask_boundary_but_mistakes_still_split():
         [0, 0, 0, 0, 0, 1], labels, ["false", "false", "Missed pickup", "false", "false", "false"],
     )
     np.testing.assert_array_equal(ends, [2, 2, 3, 5, 5, 6])
+
+
+def test_mistake_dropout_does_not_change_action_supervision():
+    from types import SimpleNamespace
+
+    from openpi.data.long_memory import condition_mistake
+
+    valid = np.array([True, True, False])
+    for label, draw, expected in [
+        ("false", 0.02, ""),
+        ("Missed cap", 0.02, ""),
+        ("Missed cap", 0.08, "Missed cap"),
+        ("false", 0.08, "false"),
+    ]:
+        data = {"mistake": label, "action_loss_mask": valid.copy()}
+        augmentation = condition_mistake(data, 0.05, SimpleNamespace(random=lambda: draw))
+        assert data["mistake"] == label and data["mistake_for_prompt"] == expected
+        assert augmentation["mistake_dropout_applied"] is (draw < 0.05)
+        np.testing.assert_array_equal(data["action_loss_mask"], valid)

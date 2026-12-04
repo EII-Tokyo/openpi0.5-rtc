@@ -5206,6 +5206,7 @@ _CONFIGS.append(
                     split_seed=20261119,
                     six_task_catalog=True,
                     separate_mistake_line=True,
+                    mistake_dropout_probability=0.05,
                     summary_cache_path='/workspace/twist48-mistake-line-20261204/conditioning/memory.json',
                 ),
                 adapt_to_pi=True,

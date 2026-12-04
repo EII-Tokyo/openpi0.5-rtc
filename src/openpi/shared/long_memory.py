@@ -21,13 +21,16 @@ class LongMemoryConfig:
     split_seed:int=20261119
     six_task_catalog:bool=False
     separate_mistake_line:bool=False
+    mistake_dropout_probability:float=0.0
     summary_cache_path:str='/workspace/long-memory-hierarchy-20261119/completed-step-dropout-audit/teacher.json'
 
     def __post_init__(self):
         if min(self.update_seconds,self.video_seconds,self.video_hz,self.max_memory_chars)<=0:
             raise ValueError('Invalid summary/video budget')
-        if any(not 0 <= p <= 1 for p in (self.memory_dropout_probability, self.subtask_dropout_probability, self.bottle_description_dropout_probability)):
+        if any(not 0 <= p <= 1 for p in (self.memory_dropout_probability, self.subtask_dropout_probability, self.bottle_description_dropout_probability, self.mistake_dropout_probability)):
             raise ValueError('Invalid dropout probability')
+        if self.mistake_dropout_probability and not self.separate_mistake_line:
+            raise ValueError('Mistake dropout requires separate mistake conditioning')
 
 @dataclasses.dataclass(frozen=True)
 class MemoryState:

@@ -49,7 +49,7 @@ class PaligemmaTokenizer:
                 current_task=memory.current_task.rstrip().removesuffix("."),
             )
             cleaned_text += "\n" + memory_prompt(memory)
-            if mistake and memory.current_task:
+            if mistake:
                 # Mistake is an instruction field, outside the three-string memory protocol.
                 cleaned_text += "\nMistake: " + " ".join(mistake.split()).removesuffix(".")
         multiline = "\n" in cleaned_text

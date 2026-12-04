@@ -137,10 +137,12 @@ def test_training_and_inference_pipeline_match(metadata):
     [
         ("Unscrew the bottle cap.", None, "Mistake: false;"),
         ("Unscrew the bottle cap.", "The right gripper missed the cap.", "Mistake: The right gripper missed the cap;"),
-        ("", "The right gripper missed the cap.", None),
+        ("", "The right gripper missed the cap.", "Mistake: The right gripper missed the cap;"),
+        ("Unscrew the bottle cap.", "", None),
+        ("", None, None),
     ],
 )
-def test_mistake_has_a_separate_line_when_task_is_conditioned(task, mistake, expected):
+def test_mistake_line_is_independent_of_task_conditioning(task, mistake, expected):
     from openpi.shared.long_memory import LongMemoryConfig
 
     tok = tokenizer.PaligemmaTokenizer(384)

@@ -12,6 +12,17 @@ from openpi.data.action_stage import action_stage_text
 from openpi.shared.long_memory import MemoryTimeline, condition_at, encode_memory, episode_split, parse_annotation, memory_augmentation
 
 
+def condition_mistake(sample, probability, rng):
+    """Drop the mistake text independently of other prompt fields."""
+    mistake = sample["mistake"]
+    dropped = bool(probability and rng.random() < probability)
+    sample["mistake_for_prompt"] = "" if dropped else mistake
+    return {
+        "mistake_dropout_draw": dropped,
+        "mistake_dropout_applied": dropped and bool(mistake),
+    }
+
+
 class LongMemoryDataset:
     def __init__(self, dataset, *, raw_dataset, settings):
         self._dataset = dataset
@@ -86,6 +97,8 @@ class LongMemoryDataset:
                                         current_task=task)
         clean,memory,augmentation=memory_augmentation(self.timelines[key],time_s,self.settings,training=True,rng=random,clean=clean)
         sample['long_memory_before_augmentation']=encode_memory(clean)
+        if self.settings.separate_mistake_line:
+            augmentation.update(condition_mistake(sample, self.settings.mistake_dropout_probability, random))
         sample['memory_augmentation']=augmentation
         from openpi.shared.completed_step_memory import parse_completed_memory
         parse_completed_memory(memory.memory)
