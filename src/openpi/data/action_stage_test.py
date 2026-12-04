@@ -47,3 +47,26 @@ def test_failed_unscrew_return_stays_separate_and_disposal_return_still_merges()
     assert len(merges) == 1
     _, ends, _ = action_stage_bounds([0,0,1,1],labels,["false"]*4)
     np.testing.assert_array_equal(ends,[1,2,4,4])
+
+
+def test_six_task_aliases_share_one_mask_boundary_but_mistakes_still_split():
+    from openpi.data.merge_return_stages import six_task_stage_labels
+    from openpi.shared.completed_step_memory import six_task_entry
+
+    labels, returns = six_task_stage_labels(
+        [0, 0, 0, 0, 0, 1],
+        ["Adjust bottle position", "Pick up with left hand", "Pick up with left hand",
+         "Bottle to left trash bin", "Return to initial pose", "Unscrew cap"],
+    )
+    assert labels[0] == labels[1] == labels[2]
+    assert [six_task_entry(label)["id"] for label in labels] == [
+        "pickup", "pickup", "pickup", "bottle_bin", "bottle_bin", "uncap",
+    ]
+    assert labels[3] == labels[4] and labels[4].endswith(" Return to initial pose.")
+    assert len(returns) == 1
+    _, ends, _ = action_stage_bounds([0, 0, 0, 0, 0, 1], labels, ["false"] * 6)
+    np.testing.assert_array_equal(ends, [3, 3, 3, 5, 5, 6])
+    _, ends, _ = action_stage_bounds(
+        [0, 0, 0, 0, 0, 1], labels, ["false", "false", "Missed pickup", "false", "false", "false"],
+    )
+    np.testing.assert_array_equal(ends, [2, 2, 3, 5, 5, 6])

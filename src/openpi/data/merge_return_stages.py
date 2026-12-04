@@ -1,6 +1,8 @@
 """Merge the two explicitly qualified return labels with their EP-local predecessor."""
 from itertools import groupby
 
+from openpi.shared.completed_step_memory import normalize_six_task
+
 RETURN_LABELS = frozenset({
     "One bottle has been processed: Return to initial pose",
     "No bottle on table: Return to initial pose",
@@ -62,3 +64,11 @@ def merge_previous_returns(episode_ids, labels):
             predecessor = (episode, label, start)
         start = end
     return merged, boundaries
+
+
+def six_task_stage_labels(episode_ids, labels):
+    """Collapse source aliases before merging the return or computing loss boundaries."""
+    ordinary = dict.fromkeys(labels)
+    for label in ordinary:
+        ordinary[label] = normalize_six_task(label) if label and label not in ALL_RETURN_LABELS else label
+    return merge_previous_returns(episode_ids, [ordinary[label] for label in labels])

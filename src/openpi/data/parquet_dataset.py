@@ -13,7 +13,7 @@ from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
 from openpi.data.action_stage import action_stage_bounds, normalize_mistake
-from openpi.data.merge_return_stages import RETURN_LABELS, merge_previous_returns, merge_return_stages
+from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages, six_task_stage_labels
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
@@ -74,11 +74,12 @@ class ParquetRepo:
         if six_task_catalog or merge_disposal_return:
             # Apply conditioning changes after validating the published base subtask flags.
             if six_task_catalog:
-                merged_labels, self.merged_return_boundaries = merge_previous_returns(episode_ids, self.labels)
+                merged_labels, self.merged_return_boundaries = six_task_stage_labels(episode_ids, self.labels)
             else:
                 merged_labels, self.merged_return_boundaries = merge_return_stages(
                     episode_ids, self.labels, keep_unpaired_returns=use_action_stage
                 )
+            # Preserve source labels elsewhere so memory can distinguish adjustment from pickup evidence.
             annotations = self.hf_dataset["subtask"].copy()
             for _, start, _, end, label in self.merged_return_boundaries:
                 for index in range(start, end):
