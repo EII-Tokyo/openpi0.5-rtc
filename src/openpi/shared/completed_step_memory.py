@@ -149,3 +149,32 @@ def completed_record_for_task(task, *, return_context=None):
     task=normalize_subtask(task,return_context=return_context)
     stage = RETURN_STAGES.get(task) or next(s for s in SUBTASKS if task == s['current_task'])
     return stage['memory_en']
+
+
+SIX_TASKS = tuple(SUBTASKS[:6])
+SIX_TASK_CATALOG_VERSION = "six_tasks_grounded_predecessor_return_20261204"
+
+
+def six_task_entry(task):
+    if task.endswith(_RETURN_SUFFIX):
+        task = task.removesuffix(_RETURN_SUFFIX)
+    for stage in SIX_TASKS:
+        if task == stage["current_task"] or task.rstrip(".") in {
+            name.rstrip(".") for name in (stage["current_task"], *stage["aliases"])
+        }:
+            return stage
+    raise ValueError("Unmapped six-task subtask: " + task)
+
+
+def normalize_six_task(task):
+    """Keep return instructions on the originating class without a home-only class."""
+    canonical = six_task_entry(task)["current_task"]
+    return canonical + _RETURN_SUFFIX if task.endswith(_RETURN_SUFFIX) else canonical
+
+
+def six_task_completion(task):
+    stage = six_task_entry(task)
+    if task.endswith(_RETURN_SUFFIX) and stage["id"] in {"pickup", "uncap"}:
+        # A return immediately after a failed attempt does not certify success.
+        return ""
+    return stage["memory_en"]

@@ -58,7 +58,6 @@ class Runtime:
         redis_db: int = 0,
         manual_dataset_dir: str | None = None,
         policy_metadata: dict | None = None,
-        good_bad_action: str | None = None,  # Deprecated, accepted for old callers only.
     ) -> None:
         self._environment = environment
         self._policy = policy

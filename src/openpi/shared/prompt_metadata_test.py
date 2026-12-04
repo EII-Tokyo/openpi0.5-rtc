@@ -45,7 +45,7 @@ def test_invalid_rating(rating):
 def test_legacy_tokens_are_identical():
     tok = tokenizer.PaligemmaTokenizer(200)
     state = np.zeros(14)
-    subtask = json.dumps({"good_bad_action": "good action"})
+    subtask = json.dumps({"subtask": "Rinse bottle"})
     expected = tok._tokenizer.encode(
         "Task: rinse bottle, State: " + " ".join(["128"] * 14) + ";\nAction: ", add_bos=True
     )
@@ -56,10 +56,6 @@ def test_legacy_tokens_are_identical():
     )
     np.testing.assert_array_equal(tokens, sentinel_tokens)
     np.testing.assert_array_equal(mask, sentinel_mask)
-    for old_label in ["normal", "good action", "bad action"]:
-        legacy, legacy_mask = tok.tokenize("rinse bottle", state, json.dumps({"good_bad_action": old_label}))
-        np.testing.assert_array_equal(tokens, legacy)
-        np.testing.assert_array_equal(mask, legacy_mask)
 
 
 def test_long_memory_prompt_uses_one_line_per_field():
@@ -99,7 +95,6 @@ def test_training_and_inference_pipeline_match(metadata):
     root = "/app/checkpoints/eii_with_rinse_cam4_fullft_from_april_original_38repo/6beba2e5-e00a-431f-b8a8-b95bf48ac168/22000/assets"
     pipe = transforms.AlohaTransformPipeline(
         include_low=True,
-        use_good_bad_action_prompt=True,
         image_resolution=(224, 224),
         max_token_len=200,
         discrete_state_input=True,
@@ -108,7 +103,6 @@ def test_training_and_inference_pipeline_match(metadata):
     images = {key: np.zeros((3, 224, 224), np.uint8) for key in pipe.raw_image_keys}
     common = {
         "task": "twist off the bottle cap and rinse the bottle",
-        "subtask": json.dumps({"good_bad_action": "good action"}),
         **metadata,
     }
     train = {
@@ -119,8 +113,6 @@ def test_training_and_inference_pipeline_match(metadata):
     }
     infer = {**common, "state": np.zeros(14), "images": images}
     # Subtask is not required by new training data or inference clients.
-    train.pop("subtask")
-    infer.pop("subtask")
     a = transforms.CompositeTransform(pipe.training_input_transforms())(train)
     b = transforms.CompositeTransform(pipe.policy_input_transforms())(infer)
     np.testing.assert_array_equal(a["tokenized_prompt"], b["tokenized_prompt"])

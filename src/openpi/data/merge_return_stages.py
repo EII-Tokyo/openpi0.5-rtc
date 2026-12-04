@@ -36,3 +36,29 @@ def merge_return_stages(episode_ids, labels, *, keep_unpaired_returns=False):
         previous = (episode, label, start)
         start = end
     return merged, boundaries
+
+
+ALL_RETURN_LABELS = RETURN_LABELS | {"Return to initial pose", "return to home position"}
+
+
+def merge_previous_returns(episode_ids, labels):
+    """Attach every annotated home interval to the preceding task in that episode."""
+    merged = list(labels)
+    boundaries = []
+    start = 0
+    predecessor = None
+    for (episode, label), group in groupby(zip(episode_ids, labels, strict=True)):
+        end = start + sum(1 for _ in group)
+        if label in ALL_RETURN_LABELS:
+            if predecessor is None or predecessor[0] != episode or not predecessor[1]:
+                raise ValueError(f"EP {episode}, row {start}: return has no preceding task")
+            _, previous, first = predecessor
+            combined = previous.rstrip(".") + RETURN_SUFFIX
+            merged[first:end] = [combined] * (end - first)
+            if boundaries and boundaries[-1][:2] == (episode, first):
+                start = boundaries.pop()[2]
+            boundaries.append((episode, first, start, end, combined))
+        else:
+            predecessor = (episode, label, start)
+        start = end
+    return merged, boundaries

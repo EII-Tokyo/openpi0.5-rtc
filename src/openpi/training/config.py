@@ -141,7 +141,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -250,7 +249,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -357,7 +355,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -466,7 +463,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -569,7 +565,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -687,7 +682,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -751,7 +745,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -815,7 +808,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -892,7 +884,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -942,7 +933,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1044,7 +1034,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1154,7 +1143,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1295,7 +1283,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1437,7 +1424,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1579,7 +1565,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1667,7 +1652,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1750,7 +1734,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1857,7 +1840,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -1965,7 +1947,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2073,7 +2054,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2181,7 +2161,6 @@ _CONFIGS = [
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2368,7 +2347,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2466,7 +2444,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2565,7 +2542,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2663,7 +2639,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2761,7 +2736,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2855,7 +2829,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -2949,7 +2922,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -3039,7 +3011,6 @@ _CONFIGS.append(
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 language_source="subtask_instruction",
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
@@ -3159,7 +3130,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=1024,
                 discrete_state_input=True,
@@ -3274,7 +3244,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(224, 224),
                 max_token_len=1024,
                 discrete_state_input=True,
@@ -3316,7 +3285,7 @@ _CONFIGS.append(TrainConfig(
     data=LeRobotAlohaDataConfig(
         repo_ids=['lyl472324464/2026.03.16_twist_many-without-rinse'],
         transform_pipeline=_transforms.AlohaTransformPipeline(
-            include_low=False,use_good_bad_action_prompt=False,image_resolution=(224,224),
+            include_low=False,image_resolution=(224,224),
             max_token_len=1024,discrete_state_input=True,
             assets=_transforms.AssetsConfig(assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo',asset_id='trossen'),
             use_quantile_norm=True,video_memory_num_frames=1,
@@ -3400,7 +3369,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=1024,
                 discrete_state_input=True,
@@ -3446,7 +3414,7 @@ _CONFIGS.append(
 
 # CPU report fixture only; never part of the 28-repo training mixture.
 _CONFIGS.append(
-TrainConfig(name='eii_twist_platform_ep2_cam3_448_rtc_completed_memory_report_20261119', project_name='openpi', exp_name='fixed_platform_ep2_prompt_report_only', model=pi0_config.Pi0Config(image_resolution=(448, 448), max_token_len=1024, training_time_rtc=True, rtc_max_delay=10, image_keys=('cam_high', 'cam_left_wrist', 'cam_right_wrist')), weight_loader=weight_loaders.CheckpointWeightLoader('gs://openpi-assets/checkpoints/pi05_base/params'), lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=2000, peak_lr=2.5e-05, decay_steps=20000, decay_lr=2.5e-06), optimizer=_optimizer.AdamW(), ema_decay=0.99, freeze_filter=nnx.Nothing(), data=LeRobotAlohaDataConfig(repo_ids=['lyl472324464/2026.03.16_twist_many-without-rinse'], transform_pipeline=_transforms.AlohaTransformPipeline(include_low=False, use_good_bad_action_prompt=False, image_resolution=(448, 448), max_token_len=1024, discrete_state_input=True, assets=_transforms.AssetsConfig(assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', asset_id='trossen'), use_quantile_norm=True, video_memory_num_frames=1, video_memory_stride_seconds=1.0, long_memory=_transforms.LongMemoryConfig(update_seconds=3.0, video_seconds=3.0, video_hz=2.0, max_memory_chars=1200, memory_dropout_probability=0.2, subtask_dropout_probability=0.2, split_seed=20261119, summary_cache_path='/home/eii/long-memory-hierarchy-20261119/artifacts/native448-prompts/teacher.json'), adapt_to_pi=True, use_delta_joint_actions=True, action_dim=32)), checkpoint_base_dir='/workspace/training-users/lyl/runs/long-memory-twist-448-20261119/checkpoints', seed=42, batch_size=8, gradient_accumulation_steps=32, num_workers=16, num_train_steps=20000, log_interval=10, save_interval=1000, keep_period=10000, overwrite=False, resume=False, wandb_enabled=True, policy_metadata={'conditioning': 'nine_tasks_left_opening_cap_cleanup_v4_latestdrop20_currenttaskdrop20', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'free-spinning5_plus_aug20_aug24_aug25', 'source103_base': 'ca82780', 'native_config': True, 'image_history': False, 'joint_position_history': False}, fsdp_devices=2)
+TrainConfig(name='eii_twist_platform_ep2_cam3_448_rtc_completed_memory_report_20261119', project_name='openpi', exp_name='fixed_platform_ep2_prompt_report_only', model=pi0_config.Pi0Config(image_resolution=(448, 448), max_token_len=1024, training_time_rtc=True, rtc_max_delay=10, image_keys=('cam_high', 'cam_left_wrist', 'cam_right_wrist')), weight_loader=weight_loaders.CheckpointWeightLoader('gs://openpi-assets/checkpoints/pi05_base/params'), lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=2000, peak_lr=2.5e-05, decay_steps=20000, decay_lr=2.5e-06), optimizer=_optimizer.AdamW(), ema_decay=0.99, freeze_filter=nnx.Nothing(), data=LeRobotAlohaDataConfig(repo_ids=['lyl472324464/2026.03.16_twist_many-without-rinse'], transform_pipeline=_transforms.AlohaTransformPipeline(include_low=False,  image_resolution=(448, 448), max_token_len=1024, discrete_state_input=True, assets=_transforms.AssetsConfig(assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', asset_id='trossen'), use_quantile_norm=True, video_memory_num_frames=1, video_memory_stride_seconds=1.0, long_memory=_transforms.LongMemoryConfig(update_seconds=3.0, video_seconds=3.0, video_hz=2.0, max_memory_chars=1200, memory_dropout_probability=0.2, subtask_dropout_probability=0.2, split_seed=20261119, summary_cache_path='/home/eii/long-memory-hierarchy-20261119/artifacts/native448-prompts/teacher.json'), adapt_to_pi=True, use_delta_joint_actions=True, action_dim=32)), checkpoint_base_dir='/workspace/training-users/lyl/runs/long-memory-twist-448-20261119/checkpoints', seed=42, batch_size=8, gradient_accumulation_steps=32, num_workers=16, num_train_steps=20000, log_interval=10, save_interval=1000, keep_period=10000, overwrite=False, resume=False, wandb_enabled=True, policy_metadata={'conditioning': 'nine_tasks_left_opening_cap_cleanup_v4_latestdrop20_currenttaskdrop20', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'free-spinning5_plus_aug20_aug24_aug25', 'source103_base': 'ca82780', 'native_config': True, 'image_history': False, 'joint_position_history': False}, fsdp_devices=2)
 )
 
 
@@ -3528,7 +3496,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -3652,7 +3619,6 @@ TrainConfig(
  'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_06__lerobot__with-rinse'],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -3776,7 +3742,6 @@ TrainConfig(
  'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_06__lerobot__with-rinse'],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=False,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -3821,7 +3786,7 @@ TrainConfig(
 )
 
 _CONFIGS.append(
-    TrainConfig(name='eii_twist_cam3_fullft_32repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs32ga8_20k_20261125', project_name='openpi', exp_name='bbec4633cc2d4ffcafbd3a42d6a78efa', model=pi0_config.Pi0Config(image_resolution=(448, 448), image_tokens_per_image=256, max_token_len=384, training_time_rtc=True, rtc_max_delay=10, image_keys=('cam_high', 'cam_left_wrist', 'cam_right_wrist')), weight_loader=weight_loaders.CheckpointWeightLoader('/opt/h200-base-params'), lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=2000, peak_lr=2.5e-05, decay_steps=20000, decay_lr=2.5e-06), optimizer=_optimizer.AdamW(), ema_decay=0.99, freeze_filter=nnx.Nothing(), data=LeRobotAlohaDataConfig(repo_ids=['lyl472324464/2025-12-23-twist-one-bottle-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-01-20-twist-one-bottle-merged-adjust-pickup', 'lyl472324464/2026-02-03-no-cap-and-direction-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-03-04-one-direction-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026.03.12_one_have_cap-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026.03.12_one_have_cap_direction-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-03-12-one-havent-cap-merged-adjust-pickup', 'lyl472324464/2026-03-12-one-havent-cap-direction-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction_2-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction_haven-t_cap-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction_havent_cap_water-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-23_direction_havent_cap_water-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-28_direction_have_cap_water-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-28_direction_have_cap_water2-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_cap-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_twist-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140', 'lyl472324464/2026-05-12_twist-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140', 'lyl472324464/2026-05-12_twist2-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-08-20-drop-empty-bottle-without-rinse', 'lyl472324464/2026-08-24-drop-empty-bottle-without-rinse', 'lyl472324464/2026-08-25-drop-empty-bottle-without-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_01__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_02__lerobot__with-rinse', 'lyl472324464/rinse-jia-long-turn-over-2026-11-05_turn_over_03-lerobot-with-rinse-with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_04__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_05__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_06__lerobot__with-rinse'], transform_pipeline=_transforms.AlohaTransformPipeline(include_low=False, use_good_bad_action_prompt=False, image_resolution=(448, 448), max_token_len=384, discrete_state_input=True, assets=_transforms.AssetsConfig(assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', asset_id='trossen'), use_quantile_norm=True, video_memory_num_frames=1, video_memory_stride_seconds=1.0, long_memory=_transforms.LongMemoryConfig(update_seconds=3.0, video_seconds=3.0, video_hz=2.0, max_memory_chars=1200, memory_dropout_probability=0.2, subtask_dropout_probability=0.2, bottle_description_dropout_probability=0.2, split_seed=20261119, summary_cache_path='/data/eii-platform/training-users/lyl/runs/bbec4633cc2d4ffcafbd3a42d6a78efa/conditioning/memory.json'), adapt_to_pi=True, use_delta_joint_actions=True, action_dim=32)), checkpoint_base_dir='/data/eii-platform/training-users/lyl/runs/bbec4633cc2d4ffcafbd3a42d6a78efa/runs/bbec4633cc2d4ffcafbd3a42d6a78efa/checkpoints', seed=42, batch_size=32, gradient_accumulation_steps=8, num_workers=16, num_train_steps=20000, log_interval=10, save_interval=1000, keep_period=10000, overwrite=False, resume=False, wandb_enabled=False, policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist34_minus_first_two_repos', 'source103_base': 'ca82780', 'native_config': True, 'image_history': False, 'joint_position_history': False}, fsdp_devices=2)
+    TrainConfig(name='eii_twist_cam3_fullft_32repo_h200x2_448_pool256_rtc_mergedmem_drop20_bs32ga8_20k_20261125', project_name='openpi', exp_name='bbec4633cc2d4ffcafbd3a42d6a78efa', model=pi0_config.Pi0Config(image_resolution=(448, 448), image_tokens_per_image=256, max_token_len=384, training_time_rtc=True, rtc_max_delay=10, image_keys=('cam_high', 'cam_left_wrist', 'cam_right_wrist')), weight_loader=weight_loaders.CheckpointWeightLoader('/opt/h200-base-params'), lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=2000, peak_lr=2.5e-05, decay_steps=20000, decay_lr=2.5e-06), optimizer=_optimizer.AdamW(), ema_decay=0.99, freeze_filter=nnx.Nothing(), data=LeRobotAlohaDataConfig(repo_ids=['lyl472324464/2025-12-23-twist-one-bottle-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-01-20-twist-one-bottle-merged-adjust-pickup', 'lyl472324464/2026-02-03-no-cap-and-direction-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-03-04-one-direction-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026.03.12_one_have_cap-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026.03.12_one_have_cap_direction-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-03-12-one-havent-cap-merged-adjust-pickup', 'lyl472324464/2026-03-12-one-havent-cap-direction-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction_2-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction_haven-t_cap-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-21_direction_havent_cap_water-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-23_direction_havent_cap_water-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-28_direction_have_cap_water-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-04-28_direction_have_cap_water2-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_cap-lerobot-without-rinse-merged-adjust-pickup', 'lyl472324464/2026-05-11_twist-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140', 'lyl472324464/2026-05-12_twist-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140', 'lyl472324464/2026-05-12_twist2-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-04_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-03_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-05-01_turn_over-without-rinse', 'lyl472324464/2026-08-20-drop-empty-bottle-without-rinse', 'lyl472324464/2026-08-24-drop-empty-bottle-without-rinse', 'lyl472324464/2026-08-25-drop-empty-bottle-without-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_01__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_02__lerobot__with-rinse', 'lyl472324464/rinse-jia-long-turn-over-2026-11-05_turn_over_03-lerobot-with-rinse-with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_04__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_05__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_06__lerobot__with-rinse'], transform_pipeline=_transforms.AlohaTransformPipeline(include_low=False,  image_resolution=(448, 448), max_token_len=384, discrete_state_input=True, assets=_transforms.AssetsConfig(assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', asset_id='trossen'), use_quantile_norm=True, video_memory_num_frames=1, video_memory_stride_seconds=1.0, long_memory=_transforms.LongMemoryConfig(update_seconds=3.0, video_seconds=3.0, video_hz=2.0, max_memory_chars=1200, memory_dropout_probability=0.2, subtask_dropout_probability=0.2, bottle_description_dropout_probability=0.2, split_seed=20261119, summary_cache_path='/data/eii-platform/training-users/lyl/runs/bbec4633cc2d4ffcafbd3a42d6a78efa/conditioning/memory.json'), adapt_to_pi=True, use_delta_joint_actions=True, action_dim=32)), checkpoint_base_dir='/data/eii-platform/training-users/lyl/runs/bbec4633cc2d4ffcafbd3a42d6a78efa/runs/bbec4633cc2d4ffcafbd3a42d6a78efa/checkpoints', seed=42, batch_size=32, gradient_accumulation_steps=8, num_workers=16, num_train_steps=20000, log_interval=10, save_interval=1000, keep_period=10000, overwrite=False, resume=False, wandb_enabled=False, policy_metadata={'conditioning': 'eight_tasks_merged_adjust_pickup_v5_20261121', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist34_minus_first_two_repos', 'source103_base': 'ca82780', 'native_config': True, 'image_history': False, 'joint_position_history': False}, fsdp_devices=2)
 )
 
 _CONFIGS.append(
@@ -3901,7 +3866,6 @@ _CONFIGS.append(
         ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4025,7 +3989,6 @@ _CONFIGS.append(
         ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4150,7 +4113,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4276,7 +4238,6 @@ _CONFIGS.append(
             ],
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4404,7 +4365,6 @@ _CONFIGS.append(
             mask_subtask_boundaries=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4532,7 +4492,6 @@ _CONFIGS.append(
             mask_subtask_boundaries=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4662,7 +4621,6 @@ _CONFIGS.append(
             merge_disposal_return=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4802,7 +4760,6 @@ _CONFIGS.append(
             use_action_stage=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4943,7 +4900,6 @@ _CONFIGS.append(
             use_action_stage=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
-                use_good_bad_action_prompt=False,
                 image_resolution=(448, 448),
                 max_token_len=384,
                 discrete_state_input=True,
@@ -4987,6 +4943,147 @@ _CONFIGS.append(
         resume=False,
         wandb_enabled=False,
         policy_metadata={'conditioning': 'action_stage_explicit_legacy_mistake_20261204', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist42_plus_six_reviewed_robot_projects', 'source103_base': 'dbdca0b', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
+        fsdp_devices=2,
+    )
+)
+
+_CONFIGS.append(
+    TrainConfig(
+        name='eii_twist_cam4_fullft_48repo_h100x2_448_pool256_rtc_six_task_bs16ga16_20k_20261204',
+        project_name='openpi',
+        exp_name='twist48-six-task-20261204',
+        model=pi0_config.Pi0Config(
+            image_resolution=(448, 448),
+            image_tokens_per_image=256,
+            max_token_len=384,
+            training_time_rtc=True,
+            rtc_max_delay=10,
+            image_keys=('cam_high', 'cam_low', 'cam_left_wrist', 'cam_right_wrist'),
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader('/opt/h200-base-params'),
+        lr_schedule=_optimizer.CosineDecaySchedule(
+            warmup_steps=2000,
+            peak_lr=2.5e-05,
+            decay_steps=20000,
+            decay_lr=2.5e-06,
+        ),
+        optimizer=_optimizer.AdamW(),
+        ema_decay=0.99,
+        freeze_filter=nnx.Nothing(),
+        data=LeRobotAlohaDataConfig(
+            repo_ids=[
+                'lyl472324464/2025-12-23-twist-one-bottle-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-01-20-twist-one-bottle-merged-adjust-pickup',
+                'lyl472324464/2026-02-03-no-cap-and-direction-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-03-04-one-direction-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026.03.12_one_have_cap-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026.03.12_one_have_cap_direction-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-03-12-one-havent-cap-merged-adjust-pickup',
+                'lyl472324464/2026-03-12-one-havent-cap-direction-merged-adjust-pickup',
+                'lyl472324464/2026-04-21_direction-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-04-21_direction_2-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-04-21_direction_haven-t_cap-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-04-21_direction_havent_cap_water-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-04-23_direction_havent_cap_water-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-04-28_direction_have_cap_water-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-04-28_direction_have_cap_water2-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_free-spinning-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_cap-lerobot-without-rinse-merged-adjust-pickup',
+                'lyl472324464/2026-05-11_twist-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140',
+                'lyl472324464/2026-05-12_twist-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140',
+                'lyl472324464/2026-05-12_twist2-lerobot-truncated-return-home-exp-truncated-return-home-20260520-095140',
+                'lyl472324464/2026-05-04_turn_over-without-rinse',
+                'lyl472324464/2026-05-04_turn_over-without-rinse',
+                'lyl472324464/2026-05-03_turn_over-without-rinse',
+                'lyl472324464/2026-05-03_turn_over-without-rinse',
+                'lyl472324464/2026-05-01_turn_over-without-rinse',
+                'lyl472324464/2026-05-01_turn_over-without-rinse',
+                'lyl472324464/2026-08-20-drop-empty-bottle-without-rinse',
+                'lyl472324464/2026-08-24-drop-empty-bottle-without-rinse',
+                'lyl472324464/2026-08-25-drop-empty-bottle-without-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_01__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_02__lerobot__with-rinse',
+                'lyl472324464/rinse-jia-long-turn-over-2026-11-05_turn_over_03-lerobot-with-rinse-with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_04__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_05__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-05_turn_over_06__lerobot__with-rinse',
+                'lyl472324464/2026-10-20_twist_01-lerobot-with-rinse',
+                'lyl472324464/rinse-jia-long-turn-over-2026-11-04_turn_over_01-lerobot-with-rinse-with-rinse',
+                'lyl472324464/rinse-jia-long-turn-over-2026-11-04_turn_over_01-lerobot-with-rinse-with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_02__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_02__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_03__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_03__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_04__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_04__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_05__lerobot__with-rinse',
+                'lyl472324464/rinse__jia-long__turn-over__2026-11-04_turn_over_05__lerobot__with-rinse',
+                'lyl472324464/rinse-jia-long-turn-over-2026-11-04_turn_over_06-lerobot-with-rinse-with-rinse',
+                'lyl472324464/rinse-jia-long-turn-over-2026-11-04_turn_over_06-lerobot-with-rinse-with-rinse',
+                'lyl472324464/2026-12-01_full_twist-lj-lerobot-without-rinse',
+                'lyl472324464/2026-12-02_full_twist-lj-lerobot-without-rinse',
+                'lyl472324464/2026-12-03_no_label_twist-without-rinse',
+                'lyl472324464/2026-12-03-real-robot-unscrew-reviewed-0954-lerobot-without-rinse',
+                'lyl472324464/2026-12-03-real-robot-unscrew-reviewed-1025-lerobot-without-rinse',
+                'lyl472324464/2026-12-03-real-robot-unscrew-reviewed-1145-lerobot-without-rinse',
+                'lyl472324464/2026-12-04-real-robot-unscrew-reviewed-1049-lerobot-without-rinse',
+                'lyl472324464/2026-12-04-real-robot-unscrew-reviewed-1121-lerobot-without-rinse',
+                'lyl472324464/2026-12-04-real-robot-unscrew-reviewed-1150-lerobot-without-rinse',
+            ],
+            dataset_backend="parquet",
+            mask_subtask_boundaries=True,
+            merge_disposal_return=True,
+            use_action_stage=True,
+            transform_pipeline=_transforms.AlohaTransformPipeline(
+                include_low=True,
+                image_resolution=(448, 448),
+                max_token_len=384,
+                discrete_state_input=True,
+                assets=_transforms.AssetsConfig(
+                    assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo',
+                    asset_id='trossen',
+                ),
+                use_quantile_norm=True,
+                video_memory_num_frames=1,
+                video_memory_stride_seconds=1.0,
+                metadata_dropout=_transforms.DropPromptMetadata(
+                    operator_probability=0.05,
+                    camera_low_position_probability=0.05,
+                ),
+                long_memory=_transforms.LongMemoryConfig(
+                    update_seconds=3.0,
+                    video_seconds=3.0,
+                    video_hz=2.0,
+                    max_memory_chars=1200,
+                    memory_dropout_probability=0.2,
+                    subtask_dropout_probability=0.2,
+                    bottle_description_dropout_probability=0.2,
+                    split_seed=20261119,
+                    six_task_catalog=True,
+                    summary_cache_path='/workspace/twist48-six-task-20261204/conditioning/memory.json',
+                ),
+                adapt_to_pi=True,
+                use_delta_joint_actions=True,
+                action_dim=32,
+            ),
+        ),
+        checkpoint_base_dir='./checkpoints',
+        seed=42,
+        batch_size=16,
+        gradient_accumulation_steps=16,
+        num_workers=16,
+        num_train_steps=20000,
+        log_interval=10,
+        save_interval=1000,
+        keep_period=10000,
+        overwrite=False,
+        resume=False,
+        wandb_enabled=False,
+        policy_metadata={'conditioning': 'six_tasks_mistake_only_20261204', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist42_plus_six_reviewed_robot_projects', 'source103_base': 'dbdca0b', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
     )
 )

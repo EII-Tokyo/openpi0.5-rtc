@@ -318,7 +318,7 @@ class TokenizePrompt(DataTransformFn):
         if not isinstance(prompt, str):
             prompt = prompt.item()
 
-        data.pop("subtask", None)  # Ignore historical good/bad action annotations.
+        data.pop("subtask", None)
         metadata = {key: data.pop(key) for key in ("operator", "rating", "rating_is_valid", "camera_low_position") if key in data}
         memory = data.pop("long_memory", None)
         if self.long_memory is not None:
@@ -417,8 +417,6 @@ class AlohaInputs(DataTransformFn):
 
     adapt_to_pi: bool = True
     image_keys: tuple[str, ...] | None = None
-    # Deprecated configuration field retained for old config compatibility.
-    use_good_bad_action_prompt: bool = False
     EXPECTED_CAMERAS: ClassVar[tuple[str, ...]] = ("cam_high", "cam_low", "cam_left_wrist", "cam_right_wrist")
 
     def __call__(self, data: dict) -> dict:
@@ -480,7 +478,6 @@ class AlohaTransformPipeline:
     """The single transform pipeline used by this ALOHA-real-only branch."""
 
     include_low: bool
-    use_good_bad_action_prompt: bool
     image_resolution: tuple[int, int]
     max_token_len: int
     discrete_state_input: bool
@@ -566,7 +563,6 @@ class AlohaTransformPipeline:
             AlohaInputs(
                 adapt_to_pi=self.adapt_to_pi,
                 image_keys=self.raw_image_keys,
-                use_good_bad_action_prompt=self.use_good_bad_action_prompt,
             ),
         ]
         if self.use_delta_joint_actions:
@@ -624,7 +620,6 @@ class AlohaTransformPipeline:
             AlohaInputs(
                 adapt_to_pi=self.adapt_to_pi,
                 image_keys=self.raw_image_keys,
-                use_good_bad_action_prompt=self.use_good_bad_action_prompt,
             )
         ]
         if self.use_delta_joint_actions:

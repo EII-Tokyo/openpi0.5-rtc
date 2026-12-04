@@ -19,8 +19,9 @@ class LongMemoryDataset:
         self.timelines = {}
         cache=json.loads(Path(settings.summary_cache_path).read_text())
         if cache.get('schema_version')!=2:raise ValueError('Summary cache v2 required')
-        from openpi.shared.completed_memory_labels import TASK_CATALOG_VERSION
-        if cache.get('task_catalog_version')!=TASK_CATALOG_VERSION:
+        from openpi.shared.completed_memory_labels import TASK_CATALOG_VERSION, SIX_TASK_CATALOG_VERSION
+        catalog = SIX_TASK_CATALOG_VERSION if settings.six_task_catalog else TASK_CATALOG_VERSION
+        if cache.get('task_catalog_version') != catalog:
             raise ValueError('Regenerate memory cache for the exact task catalog and verified return contexts')
         self.summary_cache=cache['episodes']
         masks = []
@@ -72,10 +73,13 @@ class LongMemoryDataset:
         if fields is None:
             clean = dataclasses.replace(clean, current_task="")
         else:
-            from openpi.shared.completed_step_memory import normalize_subtask
+            from openpi.shared.completed_step_memory import normalize_subtask, normalize_six_task
 
             description, subtask = fields
-            task = normalize_subtask(subtask, return_context=self.timelines[key].context_at(time_s))
+            task = (
+                normalize_six_task(subtask) if self.settings.six_task_catalog
+                else normalize_subtask(subtask, return_context=self.timelines[key].context_at(time_s))
+            )
             if "mistake" in sample:
                 task = action_stage_text(task, sample["mistake"])
             clean = dataclasses.replace(clean, bottle_description=description or clean.bottle_description,

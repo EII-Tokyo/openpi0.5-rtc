@@ -12,8 +12,8 @@ import pyarrow.parquet as pq
 from PIL import Image
 
 from openpi.data.action_loss_mask import action_loss_mask
-from openpi.data.action_stage import action_stage_bounds, legacy_mistake, normalize_mistake
-from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages
+from openpi.data.action_stage import action_stage_bounds, normalize_mistake
+from openpi.data.merge_return_stages import RETURN_LABELS, merge_previous_returns, merge_return_stages
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
 from openpi.shared.prompt_metadata import normalize_prompt_metadata
@@ -32,14 +32,7 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
         has_mistake = "mistake" in parquet.schema_arrow.names
         table = parquet.read(columns=[*columns, "mistake"] if has_mistake else columns)
         annotations = table["mistake"].to_pylist() if has_mistake else [None] * len(table)
-        # A missing mistake column in an older export can still carry explicit good/bad slices.
-        values = pa.array(
-            [
-                normalize_mistake(value) or legacy_mistake(subtask)
-                for value, subtask in zip(annotations, table["subtask"].to_pylist(), strict=True)
-            ],
-            type=pa.string(),
-        )
+        values = pa.array([normalize_mistake(value) for value in annotations], type=pa.string())
         if has_mistake:
             table = table.set_column(table.schema.get_field_index("mistake"), "mistake", values)
         else:
@@ -49,7 +42,8 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 
 class ParquetRepo:
-    def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False):
+    def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
+                 six_task_catalog=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -77,11 +71,14 @@ class ParquetRepo:
         if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
             raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
         self.merged_return_boundaries = []
-        if merge_disposal_return:
-            # Apply the conditioning change in memory, after validating the pinned source labels.
-            merged_labels, self.merged_return_boundaries = merge_return_stages(
-                episode_ids, self.labels, keep_unpaired_returns=use_action_stage
-            )
+        if six_task_catalog or merge_disposal_return:
+            # Apply conditioning changes after validating the published base subtask flags.
+            if six_task_catalog:
+                merged_labels, self.merged_return_boundaries = merge_previous_returns(episode_ids, self.labels)
+            else:
+                merged_labels, self.merged_return_boundaries = merge_return_stages(
+                    episode_ids, self.labels, keep_unpaired_returns=use_action_stage
+                )
             annotations = self.hf_dataset["subtask"].copy()
             for _, start, _, end, label in self.merged_return_boundaries:
                 for index in range(start, end):
@@ -99,6 +96,8 @@ class ParquetRepo:
         self.mistakes = None
         if use_action_stage:
             self.mistakes = table["mistake"].to_pylist()
+            if six_task_catalog and not all(self.mistakes):
+                raise ValueError(f"{repo_id}: six-task conditioning requires an explicit mistake on every frame")
             # The published tail flag describes base subtasks. Compute composite boundaries after validating it.
             self.action_stages, self.stage_end, _ = action_stage_bounds(episode_ids, self.labels, self.mistakes)
         has_subtask = np.asarray(self.labels, dtype=bool)
@@ -198,13 +197,13 @@ class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
-                 use_action_stage=False):
+                 use_action_stage=False, six_task_catalog=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
         unique = {
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
-                              use_action_stage=use_action_stage)
+                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog)
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]

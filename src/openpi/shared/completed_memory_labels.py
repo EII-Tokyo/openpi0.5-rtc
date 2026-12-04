@@ -1,31 +1,32 @@
 """Causal completed-stage targets from human task boundaries, without scene-state fields."""
 from openpi.shared.long_memory import parse_annotation
-from openpi.shared.completed_step_memory import CURRENT_TASKS,HOME_EMPTY,HOME_RESET,normalize_subtask,completed_record_for_task,parse_completed_memory,ADJUSTMENT_ONLY_LABELS,RETURN_STAGES
+from openpi.shared.completed_step_memory import CURRENT_TASKS,HOME_EMPTY,HOME_RESET,normalize_subtask,completed_record_for_task,parse_completed_memory,ADJUSTMENT_ONLY_LABELS,RETURN_STAGES,normalize_six_task,six_task_completion,SIX_TASK_CATALOG_VERSION
 TASK_CATALOG_VERSION='eight_tasks_merged_adjust_pickup_v5_20261121'
 
 
-def episode_updates(rows, *, generic_return_context=None):
+def episode_updates(rows, *, generic_return_context=None, six_task_catalog=False):
     updates=[];records=[];last_task='';description='';cycle=0;missing=[];pickup_observed=False
     for row in rows:
         fields=parse_annotation(row['subtask'])
         if fields is None:
             missing.append(int(row['frame_index']));continue
         desc,raw_task=fields
-        task=normalize_subtask(raw_task,return_context=row.get("return_context", generic_return_context))
+        task=normalize_six_task(raw_task) if six_task_catalog else normalize_subtask(
+            raw_task, return_context=row.get("return_context", generic_return_context))
         context='bottles_remain' if task==HOME_RESET else 'empty_table' if task==HOME_EMPTY else None
         # A newly human-labeled pickup starts a new target; it does not prove home arrival.
         starter_tasks={CURRENT_TASKS[0]}
         terminal_tasks={HOME_EMPTY,HOME_RESET,*CURRENT_TASKS[2:6],*RETURN_STAGES}
         # Raw adjust/pickup boundaries are internal to one canonical task and bottle cycle.
         new_target=task in starter_tasks and bool(last_task) and (
-            last_task in terminal_tasks or
+            last_task in terminal_tasks or (six_task_catalog and last_task.endswith(" Return to initial pose.")) or
             (last_task not in starter_tasks and bool(desc and description and desc!=description)))
         evidence=[]
         if new_target:
             records=[];description='';cycle+=1;pickup_observed=False
             evidence.append('New human-labeled pickup/target; home arrival not independently established')
         elif last_task and task!=last_task and last_task not in (HOME_EMPTY,HOME_RESET):
-            record=completed_record_for_task(last_task)
+            record=six_task_completion(last_task) if six_task_catalog else completed_record_for_task(last_task)
             if last_task==CURRENT_TASKS[0] and not pickup_observed:
                 record=''
                 evidence.append('Merged stage ended without a pickup-labelled interval; no pickup completion claim')
