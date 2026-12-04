@@ -33,6 +33,7 @@ class PaligemmaTokenizer:
         rating_is_valid=None,
         camera_low_position=None,
         long_memory: str | None = None,
+        mistake: str | None = None,
         joint_position_history=None,
         joint_history_settings=None,
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -48,6 +49,9 @@ class PaligemmaTokenizer:
                 current_task=memory.current_task.rstrip().removesuffix("."),
             )
             cleaned_text += "\n" + memory_prompt(memory)
+            if mistake and memory.current_task:
+                # Mistake is an instruction field, outside the three-string memory protocol.
+                cleaned_text += "\nMistake: " + " ".join(mistake.split()).removesuffix(".")
         multiline = "\n" in cleaned_text
         if multiline:
             cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))

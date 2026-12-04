@@ -130,3 +130,33 @@ def test_training_and_inference_pipeline_match(metadata):
         assert "Rating: " + str(fields["rating"]) in text
     else:
         assert "Rating:" not in text
+
+
+@pytest.mark.parametrize(
+    "task,mistake,expected",
+    [
+        ("Unscrew the bottle cap.", None, "Mistake: false;"),
+        ("Unscrew the bottle cap.", "The right gripper missed the cap.", "Mistake: The right gripper missed the cap;"),
+        ("", "The right gripper missed the cap.", None),
+    ],
+)
+def test_mistake_has_a_separate_line_when_task_is_conditioned(task, mistake, expected):
+    from openpi.shared.long_memory import LongMemoryConfig
+
+    tok = tokenizer.PaligemmaTokenizer(384)
+    transform = transforms.TokenizePrompt(
+        tok, discrete_state_input=True, long_memory=LongMemoryConfig(separate_mistake_line=True)
+    )
+    data = {"prompt": "Twist off the bottle cap", "state": np.zeros(2),
+            "long_memory": encode_memory(MemoryState(current_task=task))}
+    if mistake is not None:
+        data["mistake"] = mistake
+    out = transform(data)
+    lines = tok._tokenizer.decode(out["tokenized_prompt"][out["tokenized_prompt_mask"]].tolist()).rstrip().splitlines()
+    task_index = next(i for i, line in enumerate(lines) if line.startswith("Current task:"))
+    assert lines[task_index] == ("Current task: Unscrew the bottle cap;" if task else "Current task:;")
+    assert [line for line in lines if line.startswith("Mistake:")] == ([expected] if expected else [])
+    if expected:
+        assert lines[task_index + 1] == expected
+    assert "mistake" not in out
+    assert lines[-1] == "Action:"

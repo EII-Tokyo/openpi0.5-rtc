@@ -80,7 +80,7 @@ class LongMemoryDataset:
                 normalize_six_task(subtask) if self.settings.six_task_catalog
                 else normalize_subtask(subtask, return_context=self.timelines[key].context_at(time_s))
             )
-            if "mistake" in sample:
+            if "mistake" in sample and not self.settings.separate_mistake_line:
                 task = action_stage_text(task, sample["mistake"])
             clean = dataclasses.replace(clean, bottle_description=description or clean.bottle_description,
                                         current_task=task)

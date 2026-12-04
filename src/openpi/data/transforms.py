@@ -329,6 +329,13 @@ class TokenizePrompt(DataTransformFn):
             parsed_memory = decode_memory(str(memory), max_chars=self.long_memory.max_memory_chars)
             parse_completed_memory(parsed_memory.memory)
             metadata["long_memory"] = str(memory)
+            if self.long_memory.separate_mistake_line:
+                from openpi.data.action_stage import normalize_mistake
+
+                # The task and its mistake share dropout; an inference task defaults to the normal action.
+                mistake = normalize_mistake(data.pop("mistake", False))
+                if parsed_memory.current_task and mistake:
+                    metadata["mistake"] = mistake
         history = data.pop("joint_position_history", None)
         if self.joint_position_history is not None:
             if history is None:
@@ -556,7 +563,11 @@ class AlohaTransformPipeline:
             structure["actions"] = "action"
         if include_language and self.language_source == "subtask_instruction":
             structure["subtask_instruction"] = "subtask_instruction"
-        return RepackTransform(structure, optional_keys=("operator", "rating", "rating_is_valid", "camera_low_position", "joint_position_history", "long_memory", "action_loss_mask"))
+        optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position",
+                         "joint_position_history", "long_memory", "action_loss_mask")
+        if self.long_memory is not None and self.long_memory.separate_mistake_line:
+            optional_keys += ("mistake",)
+        return RepackTransform(structure, optional_keys=optional_keys)
 
     def _model_input_transforms(self) -> list[DataTransformFn]:
         transforms: list[DataTransformFn] = [
