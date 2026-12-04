@@ -4707,7 +4707,9 @@ _CONFIGS.append(
         wandb_enabled=False,
         policy_metadata={'conditioning': 'merged_disposal_return_20261203', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist41_plus_jia_long_no_label_twist', 'source103_base': 'ca82780', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_semicolon_20261127'},
         fsdp_devices=2,
-    ),
+    )
+)
+_CONFIGS.append(
     TrainConfig(
         name='eii_twist_cam4_fullft_48repo_h100x2_448_pool256_rtc_action_stage_bs16ga16_20k_20261204',
         project_name='openpi',
