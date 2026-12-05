@@ -327,6 +327,7 @@ class TokenizePrompt(DataTransformFn):
     long_memory: LongMemoryConfig | None = None
     insert_action_quality_prompt: bool = False
     colored_tube_task_prompts: bool = False
+    global_task_only: bool = False
 
     def __call__(self, data: DataDict) -> DataDict:
         if (prompt := data.pop("prompt", None)) is None:
@@ -347,7 +348,13 @@ class TokenizePrompt(DataTransformFn):
             metadata["nozzle_tip_pixels"] = data.pop("nozzle_tip_pixels")
         memory = data.pop("long_memory", None)
         action_quality = data.pop("insert_action_quality", None)
-        if self.long_memory is not None:
+        if self.global_task_only:
+            # The quality cue distinguishes negative demonstrations. Other text is the global Task.
+            metadata = {"camera_low_position": ""}
+            if self.insert_action_quality_prompt and action_quality is not None:
+                metadata["insert_action_quality"] = action_quality
+            prompt = prompt.strip().removeprefix("Task:").strip().rstrip(";.").rstrip() + "."
+        elif self.long_memory is not None:
             if memory is None:
                 raise ValueError("This checkpoint requires explicit long_memory, including an empty memory at reset")
             from openpi.shared.completed_step_memory import INSERT_AND_RINSE, validate_rinse_memory
@@ -566,8 +573,14 @@ class AlohaTransformPipeline:
 
     insert_action_quality_prompt: bool = False
     colored_tube_task_prompts: bool = False
+    global_task_only: bool = False
 
     def __post_init__(self) -> None:
+        if self.global_task_only and (
+            self.language_source != "task" or self.nozzle_conditioning or self.colored_tube_task_prompts
+            or self.joint_position_history is not None
+        ):
+            raise ValueError("Global Task conditioning cannot be combined with other task text or markers")
         if self.insert_action_quality_prompt and (self.long_memory is None or not self.discrete_state_input):
             raise ValueError("Insertion action quality requires long memory and a discrete-state prompt")
         if self.language_source not in ("task", "subtask_instruction"):
@@ -670,6 +683,7 @@ class AlohaTransformPipeline:
                     long_memory=self.long_memory,
                     insert_action_quality_prompt=self.insert_action_quality_prompt,
                     colored_tube_task_prompts=self.colored_tube_task_prompts,
+                    global_task_only=self.global_task_only,
                 ),
                 PadStatesAndActions(self.action_dim),
             ]

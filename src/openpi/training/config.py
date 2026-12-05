@@ -3925,7 +3925,7 @@ _CONFIGS_DICT = {config.name: config for config in _CONFIGS}
 
 
 _CONFIGS = (*_CONFIGS, TrainConfig(
-        name='eii_rinse_colored_tube_longjia_33repo_h200x2_448_pool256_rtc_bs32ga8_20k_20261130',
+        name='eii_rinse_colored_tube_longjia_33repo_h200x2_448_pool256_rtc_bs32ga8_20k_taskonly_20261205',
         project_name='openpi',
         exp_name='21c55dc3c58f4932a4fdbe9850391da1',
         model=pi0_config.Pi0Config(
@@ -3999,15 +3999,14 @@ _CONFIGS = (*_CONFIGS, TrainConfig(
                 video_memory_num_frames=1,
                 video_memory_stride_seconds=1.0,
                 long_memory=_transforms.LongMemoryConfig(
-                    memory_dropout_probability=0.2,
-                    subtask_dropout_probability=0.2,
-                    bottle_description_dropout_probability=0.2,
+                    memory_dropout_probability=0.0,
+                    subtask_dropout_probability=0.0,
+                    bottle_description_dropout_probability=0.0,
                     summary_cache_path='/data/eii-platform/training-users/lyl/runs/21c55dc3c58f4932a4fdbe9850391da1/conditioning/memory.json',
                     use_all_episodes=True,
                 ),
-                nozzle_conditioning=True,
-                colored_tube_task_prompts=True,
-                nozzle_dropout_probability=0.2,
+                global_task_only=True,
+                nozzle_dropout_probability=0.0,
                 adapt_to_pi=True,
                 use_delta_joint_actions=True,
                 action_dim=32,
@@ -4027,6 +4026,6 @@ _CONFIGS = (*_CONFIGS, TrainConfig(
         wandb_enabled=False,
         fsdp_devices=2,
         policy_metadata={'platform_username': 'lyl', 'task': 'bottle_rinse',
-                          'conditioning': 'stereo_nozzle_completed_memory_insert_action_quality'},
+                          'conditioning': 'global_task_only_insert_action_quality'},
     ))
 _CONFIGS_DICT = {config.name: config for config in _CONFIGS}
