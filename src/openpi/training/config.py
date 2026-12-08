@@ -5516,7 +5516,7 @@ _CONFIGS = (*_CONFIGS,
                 max_token_len=200,
                 discrete_state_input=True,
                 assets=_transforms.AssetsConfig(
-                    assets_dir='/workspace/twist29-binary-current-task-20261208/initial-19000/assets',
+                    assets_dir='assets/eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo',
                     asset_id='trossen',
                 ),
                 use_quantile_norm=True,
