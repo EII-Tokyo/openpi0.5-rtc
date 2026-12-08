@@ -16,6 +16,7 @@ from openpi.data.action_stage import action_stage_bounds, normalize_mistake
 from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages, six_task_stage_labels
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
+from openpi.shared.binary_twist_task import task_from_annotation
 from openpi.shared.prompt_metadata import CAMERA_HIGH_TEXT, normalize_prompt_metadata
 
 
@@ -43,7 +44,7 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 class ParquetRepo:
     def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
-                 six_task_catalog=False, camera_high_type=None):
+                 six_task_catalog=False, camera_high_type=None, binary_current_task=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -59,8 +60,11 @@ class ParquetRepo:
         self.cameras = tuple(f"observation.images.{name}" for name in cameras)
         self.image_columns = tuple(key for key in self.cameras if info["features"][key]["dtype"] == "image")
         columns = ["index", "frame_index", "episode_index", "timestamp", "task_index", "subtask",
-                   "observation.state", "action", SUBTASK_LAST_50]
-        if uses_legacy_padding_column(info):
+                   "observation.state", "action"]
+        self.binary_current_task = binary_current_task
+        if not binary_current_task:
+            columns.append(SUBTASK_LAST_50)
+        if not binary_current_task and uses_legacy_padding_column(info):
             columns.append(MASK_PADDED_ACTIONS)
         table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
@@ -69,13 +73,24 @@ class ParquetRepo:
         self.states = np.asarray(table["observation.state"].to_pylist(), dtype=np.float32)
         if not np.array_equal(table["index"].to_numpy(), np.arange(len(table))):
             raise ValueError(f"{repo_id}: invalid dense row indices")
-        if table[SUBTASK_LAST_50].type != pa.bool_() or table[SUBTASK_LAST_50].null_count:
-            raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
-        self.mask_padding = repo_padding_policy(info, table, repo_id)
-        self.labels = [subtask_name(raw) for raw in self.hf_dataset["subtask"]]
+        raw_subtasks = self.hf_dataset["subtask"]
+        self.current_tasks = None
+        if binary_current_task:
+            # This control experiment preserves the original unmasked 50-action target.
+            if merge_disposal_return or use_action_stage or six_task_catalog:
+                raise ValueError("Binary current task cannot be combined with the action-stage catalog")
+            tasks_by_annotation = {raw: task_from_annotation(raw) for raw in dict.fromkeys(raw_subtasks)}
+            self.current_tasks = [tasks_by_annotation[raw] for raw in raw_subtasks]
+            self.mask_padding = False
+            self.labels = [""] * len(table)
+        else:
+            if table[SUBTASK_LAST_50].type != pa.bool_() or table[SUBTASK_LAST_50].null_count:
+                raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
+            self.mask_padding = repo_padding_policy(info, table, repo_id)
+            self.labels = [subtask_name(raw) for raw in raw_subtasks]
         episode_ids = self.hf_dataset["episode_index"]
         self.stage_end, actual_tail = subtask_bounds(episode_ids, self.labels)
-        if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
+        if not binary_current_task and not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
             raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
         self.merged_return_boundaries = []
         if six_task_catalog or merge_disposal_return:
@@ -191,6 +206,8 @@ class ParquetRepo:
                       action_loss_mask=valid, action_is_pad=padded,
                       task=self.tasks[rows["task_index"][index]],
                       operator=episode.get("operator") or "", camera_low_position=self.position)
+        if self.current_tasks is not None:
+            result["current_task"] = self.current_tasks[index]
         if self.camera_high_type is not None:
             result["camera_high_type"] = self.camera_high_type
         if self.action_stages is not None:
@@ -207,7 +224,7 @@ class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
-                 use_action_stage=False, six_task_catalog=False, camera_high_type_by_repo=None):
+                 use_action_stage=False, six_task_catalog=False, camera_high_type_by_repo=None, binary_current_task=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
@@ -217,7 +234,7 @@ class ParquetDataset:
         unique = {
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
                               use_action_stage=use_action_stage, six_task_catalog=six_task_catalog,
-                              camera_high_type=camera_types.get(repo))
+                              camera_high_type=camera_types.get(repo), binary_current_task=binary_current_task)
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]

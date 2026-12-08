@@ -33,15 +33,24 @@ class PaligemmaTokenizer:
         rating_is_valid=None,
         camera_low_position=None,
         camera_high_type=None,
+        current_task: str | None = None,
         long_memory: str | None = None,
         mistake: str | None = None,
         joint_position_history=None,
         joint_history_settings=None,
     ) -> tuple[np.ndarray, np.ndarray]:
         cleaned_text = prompt.strip().replace("_", " ").replace("\n", " ")
-        cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
-        cleaned_text += camera_high_metadata_line(camera_high_type)
-        cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
+        if current_task is not None:
+            from openpi.shared.binary_twist_task import TASKS
+
+            if current_task not in TASKS:
+                raise ValueError("Current task must be one of the two configured instructions")
+            cleaned_text = camera_low_prompt(cleaned_text, "")
+            cleaned_text += f"\nCurrent task: {current_task}"
+        else:
+            cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
+            cleaned_text += camera_high_metadata_line(camera_high_type)
+            cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt
             memory = decode_memory(long_memory)
