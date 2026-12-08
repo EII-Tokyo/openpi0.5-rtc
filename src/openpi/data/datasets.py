@@ -375,6 +375,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             use_action_stage=data_config.use_action_stage,
             camera_high_type_by_repo=data_config.camera_high_type_by_repo,
             binary_current_task=pipeline.binary_current_task,
+            use_action_loss_mask=data_config.use_action_loss_mask,
             six_task_catalog=bool(pipeline.long_memory and pipeline.long_memory.six_task_catalog),
         )
         train_episodes = None

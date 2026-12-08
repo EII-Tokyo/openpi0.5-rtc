@@ -582,7 +582,7 @@ class AlohaTransformPipeline:
         optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position", "camera_high_type",
                          "joint_position_history", "long_memory", "action_loss_mask")
         if self.binary_current_task:
-            optional_keys = ("current_task",)
+            optional_keys = ("current_task", "action_loss_mask")
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
             structure["mistake"] = "mistake_for_prompt"
         return RepackTransform(structure, optional_keys=optional_keys)

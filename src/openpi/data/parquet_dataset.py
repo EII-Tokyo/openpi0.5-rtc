@@ -15,7 +15,9 @@ from openpi.data.action_loss_mask import action_loss_mask
 from openpi.data.action_stage import action_stage_bounds, normalize_mistake
 from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages, six_task_stage_labels
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
-from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
+from openpi.data.parquet_schema import (
+    padding_policy_from_receipt, repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column,
+)
 from openpi.shared.binary_twist_task import task_from_annotation
 from openpi.shared.prompt_metadata import CAMERA_HIGH_TEXT, normalize_prompt_metadata
 
@@ -44,7 +46,7 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 class ParquetRepo:
     def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
-                 six_task_catalog=False, camera_high_type=None, binary_current_task=False):
+                 six_task_catalog=False, camera_high_type=None, binary_current_task=False, use_action_loss_mask=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -64,7 +66,7 @@ class ParquetRepo:
         self.binary_current_task = binary_current_task
         if not binary_current_task:
             columns.append(SUBTASK_LAST_50)
-        if not binary_current_task and uses_legacy_padding_column(info):
+        if (not binary_current_task or use_action_loss_mask) and uses_legacy_padding_column(info):
             columns.append(MASK_PADDED_ACTIONS)
         table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
@@ -76,13 +78,16 @@ class ParquetRepo:
         raw_subtasks = self.hf_dataset["subtask"]
         self.current_tasks = None
         if binary_current_task:
-            # This control experiment preserves the original unmasked 50-action target.
             if merge_disposal_return or use_action_stage or six_task_catalog:
                 raise ValueError("Binary current task cannot be combined with the action-stage catalog")
             tasks_by_annotation = {raw: task_from_annotation(raw) for raw in dict.fromkeys(raw_subtasks)}
             self.current_tasks = [tasks_by_annotation[raw] for raw in raw_subtasks]
-            self.mask_padding = False
-            self.labels = [""] * len(table)
+            if use_action_loss_mask:
+                self.mask_padding = padding_policy_from_receipt(self.root, info, table, repo_id)
+                self.labels = [subtask_name(raw) if raw is not None else "" for raw in raw_subtasks]
+            else:
+                self.mask_padding = False
+                self.labels = [""] * len(table)
         else:
             if table[SUBTASK_LAST_50].type != pa.bool_() or table[SUBTASK_LAST_50].null_count:
                 raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
@@ -224,7 +229,8 @@ class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
-                 use_action_stage=False, six_task_catalog=False, camera_high_type_by_repo=None, binary_current_task=False):
+                 use_action_stage=False, six_task_catalog=False, camera_high_type_by_repo=None, binary_current_task=False,
+                 use_action_loss_mask=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
@@ -234,13 +240,15 @@ class ParquetDataset:
         unique = {
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
                               use_action_stage=use_action_stage, six_task_catalog=six_task_catalog,
-                              camera_high_type=camera_types.get(repo), binary_current_task=binary_current_task)
+                              camera_high_type=camera_types.get(repo), binary_current_task=binary_current_task,
+                              use_action_loss_mask=use_action_loss_mask)
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]
         self.ends = np.cumsum([len(repo) for repo in self._datasets])
         self.horizon = horizon
         self.mask_subtask_boundaries = mask_subtask_boundaries
+        self.return_action_loss_mask = use_action_loss_mask or not binary_current_task
 
     def __len__(self):
         return int(self.ends[-1])
@@ -253,5 +261,7 @@ class ParquetDataset:
         local = index - (int(self.ends[repo - 1]) if repo else 0)
         sample = self._datasets[repo].sample(local, self.horizon,
                                               mask_subtask_boundaries=self.mask_subtask_boundaries)
+        if not self.return_action_loss_mask:
+            sample.pop("action_loss_mask")
         sample["dataset_index"] = repo
         return sample

@@ -28,6 +28,21 @@ def repo_padding_policy(info, table, repo_id):
     raise ValueError(f"{repo_id}: missing {MASK_PADDED_ACTIONS} in meta/info.json")
 
 
+def padding_policy_from_receipt(root, info, table, repo_id):
+    """Read a source-project policy attached to an older alias at its verified revision."""
+    if MASK_PADDED_ACTIONS in info or uses_legacy_padding_column(info):
+        return repo_padding_policy(info, table, repo_id)
+    receipt_path = root / "meta/padding-policy-receipt.json"
+    if not receipt_path.is_file():
+        return repo_padding_policy(info, table, repo_id)
+    receipt = json.loads(receipt_path.read_text())
+    manifest = json.loads((root / ".verified-revision.json").read_text())["manifest"]
+    if (receipt["repo_id"] != repo_id or manifest["repo"] != repo_id
+            or receipt["dataset_revision"] != manifest["revision"]):
+        raise ValueError(f"{repo_id}: padding policy receipt belongs to a different dataset revision")
+    return repo_padding_policy({MASK_PADDED_ACTIONS: receipt[MASK_PADDED_ACTIONS]}, table, repo_id)
+
+
 def subtask_name(payload):
     value = json.loads(payload) if isinstance(payload, str) else payload
     if not isinstance(value, dict):
