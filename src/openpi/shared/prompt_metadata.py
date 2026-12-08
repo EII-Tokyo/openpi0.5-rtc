@@ -1,11 +1,14 @@
 """Optional episode conditioning shared by dataset prompts and robot inference."""
 
 from numbers import Integral
+from typing import Literal
 import re
 
 INFERENCE_SETTINGS_KEY = "aloha_inference_settings"
 INFERENCE_UPDATES_CHANNEL = "aloha_inference_settings_updates"
 METADATA_KEYS = ("operator", "rating", "rating_is_valid", "camera_low_position")
+CameraHighType = Literal["realsense", "gopro"]
+CAMERA_HIGH_TEXT = {"realsense": "RealSense", "gopro": "GoPro"}
 CAMERA_LOW_TEXT = {"front": "Near side of the workbench", "rear": "Far side of the workbench"}
 _CAMERA_SUFFIX = re.compile(r"(?:, |\n)Camera low: (front|rear|[Nn]ear side of the workbench|[Ff]ar side of the workbench);?$")
 
@@ -32,6 +35,16 @@ def _scalar(value):
     if hasattr(value, "item") and not isinstance(value, str):
         value = value.item()
     return value
+
+
+def camera_high_metadata_line(camera_high_type):
+    """Render an explicit camera family without inferring it from a missing value."""
+    value = _scalar(camera_high_type)
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or value not in CAMERA_HIGH_TEXT:
+        raise ValueError("Camera high type must be realsense or gopro")
+    return f"\nCamera high: {CAMERA_HIGH_TEXT[value]}"
 
 
 def normalize_prompt_metadata(operator=None, rating=None, rating_is_valid=None, camera_low_position=None) -> dict:

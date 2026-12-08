@@ -16,7 +16,7 @@ from openpi.data.action_stage import action_stage_bounds, normalize_mistake
 from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages, six_task_stage_labels
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
-from openpi.shared.prompt_metadata import normalize_prompt_metadata
+from openpi.shared.prompt_metadata import CAMERA_HIGH_TEXT, normalize_prompt_metadata
 
 
 def read_shards(root, directory, columns=None, *, include_mistakes=False):
@@ -43,10 +43,17 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 class ParquetRepo:
     def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
-                 six_task_catalog=False):
+                 six_task_catalog=False, camera_high_type=None):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
+        self.camera_high_type = camera_high_type
+        if camera_high_type is not None:
+            if camera_high_type not in CAMERA_HIGH_TEXT:
+                raise ValueError(f"{repo_id}: camera high type must be realsense or gopro")
+            published_type = info.get("camera_high_type")
+            if published_type is not None and published_type != camera_high_type:
+                raise ValueError(f"{repo_id}: configured camera high type differs from the published metadata")
         self.fps = float(info["fps"])
         self.video_path = info.get("video_path")
         self.cameras = tuple(f"observation.images.{name}" for name in cameras)
@@ -184,6 +191,8 @@ class ParquetRepo:
                       action_loss_mask=valid, action_is_pad=padded,
                       task=self.tasks[rows["task_index"][index]],
                       operator=episode.get("operator") or "", camera_low_position=self.position)
+        if self.camera_high_type is not None:
+            result["camera_high_type"] = self.camera_high_type
         if self.action_stages is not None:
             result["action_stage"] = self.action_stages[index]
             result["mistake"] = self.mistakes[index]
@@ -198,13 +207,17 @@ class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
-                 use_action_stage=False, six_task_catalog=False):
+                 use_action_stage=False, six_task_catalog=False, camera_high_type_by_repo=None):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
+        camera_types = camera_high_type_by_repo or {}
+        if camera_high_type_by_repo is not None and set(camera_types) != set(repo_ids):
+            raise ValueError("Specify a camera high type for every selected repository")
         unique = {
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
-                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog)
+                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog,
+                              camera_high_type=camera_types.get(repo))
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]

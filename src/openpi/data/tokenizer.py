@@ -11,7 +11,7 @@ from transformers import AutoProcessor
 
 import openpi.models.utils.fsq_tokenizer as fsq_tokenizer
 import openpi.shared.download as download
-from openpi.shared.prompt_metadata import camera_low_prompt, prompt_metadata_suffix
+from openpi.shared.prompt_metadata import camera_high_metadata_line, camera_low_prompt, prompt_metadata_suffix
 
 
 class PaligemmaTokenizer:
@@ -32,6 +32,7 @@ class PaligemmaTokenizer:
         rating=None,
         rating_is_valid=None,
         camera_low_position=None,
+        camera_high_type=None,
         long_memory: str | None = None,
         mistake: str | None = None,
         joint_position_history=None,
@@ -39,6 +40,7 @@ class PaligemmaTokenizer:
     ) -> tuple[np.ndarray, np.ndarray]:
         cleaned_text = prompt.strip().replace("_", " ").replace("\n", " ")
         cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
+        cleaned_text += camera_high_metadata_line(camera_high_type)
         cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt

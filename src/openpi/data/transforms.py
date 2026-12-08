@@ -282,10 +282,11 @@ class DropPromptMetadata(DataTransformFn):
 
     operator_probability: float
     camera_low_position_probability: float
+    camera_high_type_probability: float = 0.0
 
     def __post_init__(self) -> None:
         if not all(0 <= probability <= 1 for probability in (
-            self.operator_probability, self.camera_low_position_probability,
+            self.operator_probability, self.camera_low_position_probability, self.camera_high_type_probability,
         )):
             raise ValueError("Metadata dropout probabilities must be in [0, 1]")
 
@@ -295,6 +296,8 @@ class DropPromptMetadata(DataTransformFn):
         if self.camera_low_position_probability and random.random() < self.camera_low_position_probability:
             # The empty sentinel also strips a camera position embedded in a legacy task string.
             data = {**data, "camera_low_position": ""}
+        if self.camera_high_type_probability and random.random() < self.camera_high_type_probability:
+            data = {**data, "camera_high_type": ""}
         return data
 
 
@@ -319,7 +322,8 @@ class TokenizePrompt(DataTransformFn):
             prompt = prompt.item()
 
         data.pop("subtask", None)
-        metadata = {key: data.pop(key) for key in ("operator", "rating", "rating_is_valid", "camera_low_position") if key in data}
+        metadata_keys = ("operator", "rating", "rating_is_valid", "camera_low_position", "camera_high_type")
+        metadata = {key: data.pop(key) for key in metadata_keys if key in data}
         memory = data.pop("long_memory", None)
         if self.long_memory is not None:
             if memory is None:
@@ -564,7 +568,7 @@ class AlohaTransformPipeline:
             structure["actions"] = "action"
         if include_language and self.language_source == "subtask_instruction":
             structure["subtask_instruction"] = "subtask_instruction"
-        optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position",
+        optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position", "camera_high_type",
                          "joint_position_history", "long_memory", "action_loss_mask")
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
             structure["mistake"] = "mistake_for_prompt"
