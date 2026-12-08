@@ -75,4 +75,6 @@ def normalize_prompt_metadata(operator=None, rating=None, rating_is_valid=None, 
 
 def prompt_metadata_suffix(operator=None, rating=None, rating_is_valid=None) -> str:
     fields = normalize_prompt_metadata(operator, rating, rating_is_valid)
+    if fields.get("operator") == "真机":
+        fields["operator"] = "Real Robot"
     return "".join(f"\n{key.title()}: {value}" for key, value in fields.items())
