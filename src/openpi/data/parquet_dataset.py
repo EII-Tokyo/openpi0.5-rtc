@@ -18,6 +18,7 @@ from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import (
     padding_policy_from_receipt, repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column,
 )
+from openpi.data.three_twist_stages import three_twist_stages
 from openpi.shared.binary_twist_task import task_from_annotation
 from openpi.shared.prompt_metadata import CAMERA_HIGH_TEXT, normalize_prompt_metadata
 
@@ -46,7 +47,8 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 class ParquetRepo:
     def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
-                 six_task_catalog=False, camera_high_type=None, binary_current_task=False, use_action_loss_mask=False):
+                 six_task_catalog=False, camera_high_type=None, binary_current_task=False, three_current_tasks=False,
+                 use_action_loss_mask=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -64,9 +66,12 @@ class ParquetRepo:
         columns = ["index", "frame_index", "episode_index", "timestamp", "task_index", "subtask",
                    "observation.state", "action"]
         self.binary_current_task = binary_current_task
-        if not binary_current_task:
+        minimal_current_task = binary_current_task or three_current_tasks
+        if three_current_tasks and (binary_current_task or not use_action_loss_mask):
+            raise ValueError("The three-task catalog requires action masking and its own conditioning mode")
+        if not minimal_current_task:
             columns.append(SUBTASK_LAST_50)
-        if (not binary_current_task or use_action_loss_mask) and uses_legacy_padding_column(info):
+        if (not minimal_current_task or use_action_loss_mask) and uses_legacy_padding_column(info):
             columns.append(MASK_PADDED_ACTIONS)
         table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
@@ -77,14 +82,22 @@ class ParquetRepo:
             raise ValueError(f"{repo_id}: invalid dense row indices")
         raw_subtasks = self.hf_dataset["subtask"]
         self.current_tasks = None
-        if binary_current_task:
+        self.merged_return_boundaries = []
+        episode_ids = self.hf_dataset["episode_index"]
+        if minimal_current_task:
             if merge_disposal_return or use_action_stage or six_task_catalog:
-                raise ValueError("Binary current task cannot be combined with the action-stage catalog")
-            tasks_by_annotation = {raw: task_from_annotation(raw) for raw in dict.fromkeys(raw_subtasks)}
-            self.current_tasks = [tasks_by_annotation[raw] for raw in raw_subtasks]
+                raise ValueError("Minimal current task cannot be combined with the action-stage catalog")
+            if three_current_tasks:
+                self.current_tasks, self.labels, self.merged_return_boundaries = three_twist_stages(
+                    episode_ids, raw_subtasks
+                )
+            else:
+                tasks_by_annotation = {raw: task_from_annotation(raw) for raw in dict.fromkeys(raw_subtasks)}
+                self.current_tasks = [tasks_by_annotation[raw] for raw in raw_subtasks]
             if use_action_loss_mask:
                 self.mask_padding = padding_policy_from_receipt(self.root, info, table, repo_id)
-                self.labels = [subtask_name(raw) if raw is not None else "" for raw in raw_subtasks]
+                if not three_current_tasks:
+                    self.labels = [subtask_name(raw) if raw is not None else "" for raw in raw_subtasks]
             else:
                 self.mask_padding = False
                 self.labels = [""] * len(table)
@@ -93,11 +106,9 @@ class ParquetRepo:
                 raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
             self.mask_padding = repo_padding_policy(info, table, repo_id)
             self.labels = [subtask_name(raw) for raw in raw_subtasks]
-        episode_ids = self.hf_dataset["episode_index"]
         self.stage_end, actual_tail = subtask_bounds(episode_ids, self.labels)
-        if not binary_current_task and not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
+        if not minimal_current_task and not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
             raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
-        self.merged_return_boundaries = []
         if six_task_catalog or merge_disposal_return:
             # Apply conditioning changes after validating the published base subtask flags.
             if six_task_catalog:
@@ -230,7 +241,7 @@ class ParquetDataset:
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
                  use_action_stage=False, six_task_catalog=False, camera_high_type_by_repo=None, binary_current_task=False,
-                 use_action_loss_mask=False):
+                 three_current_tasks=False, use_action_loss_mask=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
@@ -241,7 +252,7 @@ class ParquetDataset:
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
                               use_action_stage=use_action_stage, six_task_catalog=six_task_catalog,
                               camera_high_type=camera_types.get(repo), binary_current_task=binary_current_task,
-                              use_action_loss_mask=use_action_loss_mask)
+                              three_current_tasks=three_current_tasks, use_action_loss_mask=use_action_loss_mask)
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]

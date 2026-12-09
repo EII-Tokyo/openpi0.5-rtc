@@ -308,6 +308,7 @@ class TokenizePrompt(DataTransformFn):
     joint_position_history: JointPositionHistoryConfig | None = None
     long_memory: LongMemoryConfig | None = None
     binary_current_task: bool = False
+    three_current_tasks: bool = False
 
     def __call__(self, data: DataDict) -> DataDict:
         if (prompt := data.pop("prompt", None)) is None:
@@ -343,10 +344,14 @@ class TokenizePrompt(DataTransformFn):
                 if mistake:
                     metadata["mistake"] = mistake
         current_task = data.pop("current_task", None)
-        if self.binary_current_task:
+        if self.binary_current_task or self.three_current_tasks:
             from openpi.shared.binary_twist_task import NORMAL
 
             metadata = {"current_task": NORMAL if current_task is None else current_task}
+            if self.three_current_tasks:
+                from openpi.data.three_twist_stages import TASKS
+
+                metadata["current_task_catalog"] = TASKS
         history = data.pop("joint_position_history", None)
         if self.joint_position_history is not None:
             if history is None:
@@ -512,14 +517,17 @@ class AlohaTransformPipeline:
     language_source: Literal["task", "subtask_instruction"] = "task"
     metadata_dropout: DropPromptMetadata | None = None
     binary_current_task: bool = False
+    three_current_tasks: bool = False
     norm_stats: dict[str, NormStats] | None = dataclasses.field(init=False, repr=False, compare=False)
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if self.binary_current_task and (
+        if self.binary_current_task and self.three_current_tasks:
+            raise ValueError("Choose one current-task catalog")
+        if (self.binary_current_task or self.three_current_tasks) and (
             self.long_memory is not None or self.joint_position_history is not None or self.metadata_dropout is not None
         ):
-            raise ValueError("Binary current-task conditioning does not use extra prompt fields")
+            raise ValueError("Minimal current-task conditioning does not use extra prompt fields")
         if self.language_source not in ("task", "subtask_instruction"):
             raise ValueError(f"Unsupported language_source: {self.language_source}")
         if self.joint_position_history is not None and self.max_token_len < self.joint_position_history.max_tokens + 128:
@@ -581,7 +589,7 @@ class AlohaTransformPipeline:
             structure["subtask_instruction"] = "subtask_instruction"
         optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position", "camera_high_type",
                          "joint_position_history", "long_memory", "action_loss_mask")
-        if self.binary_current_task:
+        if self.binary_current_task or self.three_current_tasks:
             optional_keys = ("current_task", "action_loss_mask")
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
             structure["mistake"] = "mistake_for_prompt"
@@ -608,6 +616,7 @@ class AlohaTransformPipeline:
                     joint_position_history=self.joint_position_history,
                     long_memory=self.long_memory,
                     binary_current_task=self.binary_current_task,
+                    three_current_tasks=self.three_current_tasks,
                 ),
                 PadStatesAndActions(self.action_dim),
             ]

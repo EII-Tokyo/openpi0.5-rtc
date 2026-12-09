@@ -34,6 +34,7 @@ class PaligemmaTokenizer:
         camera_low_position=None,
         camera_high_type=None,
         current_task: str | None = None,
+        current_task_catalog: tuple[str, ...] | None = None,
         long_memory: str | None = None,
         mistake: str | None = None,
         joint_position_history=None,
@@ -43,8 +44,8 @@ class PaligemmaTokenizer:
         if current_task is not None:
             from openpi.shared.binary_twist_task import TASKS
 
-            if current_task not in TASKS:
-                raise ValueError("Current task must be one of the two configured instructions")
+            if current_task not in (TASKS if current_task_catalog is None else current_task_catalog):
+                raise ValueError("Current task must be one of the configured instructions")
             cleaned_text = camera_low_prompt(cleaned_text, "")
             cleaned_text += f"\nCurrent task: {current_task}"
         else:

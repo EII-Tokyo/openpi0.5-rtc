@@ -33,10 +33,17 @@ def padding_policy_from_receipt(root, info, table, repo_id):
     if MASK_PADDED_ACTIONS in info or uses_legacy_padding_column(info):
         return repo_padding_policy(info, table, repo_id)
     receipt_path = root / "meta/padding-policy-receipt.json"
+    manifest_path = root / ".verified-revision.json"
+    if not receipt_path.is_file():
+        # Host 200 keeps source-project metadata outside the byte-verified HF payload.
+        receipt_path = root / ".cache/openpi/padding-policy-receipt.json"
+        manifest_path = root / ".platform-dataset.json"
     if not receipt_path.is_file():
         return repo_padding_policy(info, table, repo_id)
     receipt = json.loads(receipt_path.read_text())
-    manifest = json.loads((root / ".verified-revision.json").read_text())["manifest"]
+    manifest = json.loads(manifest_path.read_text())
+    if manifest_path.name == ".verified-revision.json":
+        manifest = manifest["manifest"]
     if (receipt["repo_id"] != repo_id or manifest["repo"] != repo_id
             or receipt["dataset_revision"] != manifest["revision"]):
         raise ValueError(f"{repo_id}: padding policy receipt belongs to a different dataset revision")
