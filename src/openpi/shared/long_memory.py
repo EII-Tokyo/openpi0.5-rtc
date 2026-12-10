@@ -20,6 +20,7 @@ class LongMemoryConfig:
     reset_on_home:bool=True
     split_seed:int=20261119
     six_task_catalog:bool=False
+    task_only:bool=False
     separate_mistake_line:bool=False
     mistake_dropout_probability:float=0.0
     summary_cache_path:str='/workspace/long-memory-hierarchy-20261119/completed-step-dropout-audit/teacher.json'

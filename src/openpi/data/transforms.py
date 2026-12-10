@@ -321,7 +321,17 @@ class TokenizePrompt(DataTransformFn):
         data.pop("subtask", None)
         metadata = {key: data.pop(key) for key in ("operator", "rating", "rating_is_valid", "camera_low_position") if key in data}
         memory = data.pop("long_memory", None)
-        if self.long_memory is not None:
+        if self.long_memory is not None and self.long_memory.task_only:
+            from openpi.data.action_stage import normalize_mistake
+
+            task = data.pop("current_task", "")
+            if not isinstance(task, str):
+                task = task.item()
+            metadata["current_task"] = task
+            mistake = normalize_mistake(data.pop("mistake", False if task else ""))
+            if mistake:
+                metadata["mistake"] = mistake
+        elif self.long_memory is not None:
             if memory is None:
                 raise ValueError("This checkpoint requires explicit long_memory, including an empty memory at reset")
             from openpi.shared.long_memory import decode_memory
@@ -565,7 +575,9 @@ class AlohaTransformPipeline:
         if include_language and self.language_source == "subtask_instruction":
             structure["subtask_instruction"] = "subtask_instruction"
         optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position",
-                         "joint_position_history", "long_memory", "action_loss_mask")
+                         "joint_position_history", "long_memory", "action_loss_mask", "current_task")
+        if self.long_memory is not None and self.long_memory.task_only:
+            structure["current_task"] = "current_task"
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
             structure["mistake"] = "mistake_for_prompt"
         return RepackTransform(structure, optional_keys=optional_keys)

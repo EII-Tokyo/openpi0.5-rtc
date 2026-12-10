@@ -33,6 +33,7 @@ class PaligemmaTokenizer:
         rating_is_valid=None,
         camera_low_position=None,
         long_memory: str | None = None,
+        current_task: str | None = None,
         mistake: str | None = None,
         joint_position_history=None,
         joint_history_settings=None,
@@ -49,9 +50,12 @@ class PaligemmaTokenizer:
                 current_task=memory.current_task.rstrip().removesuffix("."),
             )
             cleaned_text += "\n" + memory_prompt(memory)
-            if mistake:
-                # Mistake is an instruction field, outside the three-string memory protocol.
-                cleaned_text += "\nMistake: " + " ".join(mistake.split()).removesuffix(".")
+        if current_task is not None:
+            if long_memory is not None:
+                raise ValueError("Current task text and long-memory conditioning are mutually exclusive")
+            cleaned_text += "\nCurrent task: " + " ".join(current_task.split()).removesuffix(".")
+        if mistake and (current_task is not None or long_memory is not None):
+            cleaned_text += "\nMistake: " + " ".join(mistake.split()).removesuffix(".")
         multiline = "\n" in cleaned_text
         if multiline:
             cleaned_text = "\n".join(line.rstrip().removesuffix(";") + ";" for line in cleaned_text.split("\n"))
@@ -83,7 +87,7 @@ class PaligemmaTokenizer:
                       + self._tokenizer.encode(";\nAction: "))
             if len(tokens) > self._max_len:
                 raise ValueError(f"Joint history prompt needs {len(tokens)} tokens, exceeds {self._max_len}")
-        if long_memory is not None and len(tokens) > self._max_len:
+        if (long_memory is not None or current_task is not None) and len(tokens) > self._max_len:
             raise ValueError(f"Long-memory prompt needs {len(tokens)} tokens, exceeds {self._max_len}; never truncate memory silently")
         tokens_len = len(tokens)
         if tokens_len < self._max_len:

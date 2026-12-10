@@ -28,6 +28,13 @@ class LongMemoryDataset:
         self._dataset = dataset
         self.settings = settings
         self.timelines = {}
+        self.summary_cache = {}
+        if not settings.task_only:
+            self._load_summary_cache()
+        self._build_split(raw_dataset)
+
+    def _load_summary_cache(self):
+        settings = self.settings
         cache=json.loads(Path(settings.summary_cache_path).read_text())
         if cache.get('schema_version')!=2:raise ValueError('Summary cache v2 required')
         from openpi.shared.completed_memory_labels import TASK_CATALOG_VERSION, SIX_TASK_CATALOG_VERSION
@@ -35,6 +42,9 @@ class LongMemoryDataset:
         if cache.get('task_catalog_version') != catalog:
             raise ValueError('Regenerate memory cache for the exact task catalog and verified return contexts')
         self.summary_cache=cache['episodes']
+
+    def _build_split(self, raw_dataset):
+        settings = self.settings
         masks = []
         seen=set()
         bases = getattr(raw_dataset, "_datasets", [raw_dataset])
@@ -75,6 +85,18 @@ class LongMemoryDataset:
         key = (int(sample.get("dataset_index", 0)), int(sample["episode_index"]))
         if episode_split(self.repo_ids[key[0]], key[1], self.settings.split_seed) != "train":
             raise ValueError("Underlying wrapper returned an evaluation episode during training")
+        if self.settings.task_only:
+            from openpi.data.parquet_schema import subtask_name
+            from openpi.shared.completed_step_memory import normalize_six_task
+
+            label = subtask_name(sample["subtask"])
+            task = normalize_six_task(label) if label else ""
+            sample["current_task"] = (
+                "" if random.random() < self.settings.subtask_dropout_probability else task
+            )
+            condition_mistake(sample, self.settings.mistake_dropout_probability, random)
+            return sample
+
         time_s = float(sample["timestamp"])
         if key not in self.timelines:
             raise ValueError('This EP has no verified summary labels; prepare its cache before training')
