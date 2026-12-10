@@ -5233,9 +5233,9 @@ _CONFIGS.append(
 
 _CONFIGS.append(
     TrainConfig(
-        name='eii_twist_cam4_448_pool256_six_task_mistake_no_rtc_no_memory_dec07_dec08_20k_20261210',
+        name='eii_twist_cam4_448_pool256_six_task_mistake_no_rtc_capture_operator_mb64_20k_20261210',
         project_name='openpi',
-        exp_name='twist48-dec07-dec08-20261210',
+        exp_name='twist59-capture-operator-20261210',
         model=pi0_config.Pi0Config(
             image_resolution=(448, 448),
             image_tokens_per_image=256,
@@ -5368,7 +5368,7 @@ _CONFIGS.append(
                 action_dim=32,
             ),
         ),
-        checkpoint_base_dir='/workspace/twist48-dec07-dec08-20261210/checkpoints',
+        checkpoint_base_dir='/workspace/twist59-capture-operator-20261210/checkpoints',
         seed=42,
         batch_size=64,
         gradient_accumulation_steps=4,
@@ -5378,7 +5378,7 @@ _CONFIGS.append(
         save_interval=1000,
         keep_period=10000,
         overwrite=False,
-        resume=True,
+        resume=False,
         wandb_enabled=False,
         policy_metadata={'conditioning': 'six_tasks_mistake_line_no_memory_20261210', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist48_plus_reviewed_dec07_dec08', 'source103_base': 'dbdca0b', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_mistake_semicolon_20261204'},
         fsdp_devices=4,
