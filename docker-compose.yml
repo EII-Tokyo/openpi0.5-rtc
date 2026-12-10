@@ -27,6 +27,9 @@ services:
       ALOHA_HOME_VELOCITY_TOLERANCE: "${ALOHA_HOME_VELOCITY_TOLERANCE:-0.1}"
       ALOHA_HOME_STABLE_SECONDS: "${ALOHA_HOME_STABLE_SECONDS:-0.3}"
       ALOHA_ROLLOUT_DIR: /collection-data
+      ALOHA_ROLLOUT_FORMAT: "${ALOHA_ROLLOUT_FORMAT:-jpeg_chunks}"
+      ALOHA_PHOTO_ROLLOUT_DIR: /photo-rollouts
+      ALOHA_ROLLOUT_CHECKPOINT: *checkpoint_dir
       ALOHA_FOOT_SWITCH: /dev/input/by-id/usb-PCsensor_FootSwitch-event-kbd
       # Override these task prompts for the selected checkpoint when needed.
       ALOHA_TASK_1_PROMPT: "${ALOHA_TASK_1_PROMPT:-twist off the bottle cap and rinse the bottle}"
@@ -37,6 +40,7 @@ services:
       - /home/eii/openpi0.5-rtc/checkpoints:/app/checkpoints:ro
       # Canonical collector/web browser root; existing recordings are not moved.
       - /home/eii/aloha-2.0/aloha_data/aloha_stationary:/collection-data
+      - "${ALOHA_PHOTO_ROLLOUT_HOST_DIR:-/data/aloha-photo-rollouts}:/photo-rollouts"
 
   aloha_ros_nodes:
     image: lyl472324464/robot:aloha-ros1.0

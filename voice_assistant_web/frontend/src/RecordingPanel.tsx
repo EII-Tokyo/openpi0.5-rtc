@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { apiBase } from './services/api'
 
 type State = { status: string; frames: number; path?: string; error?: string; paused: boolean;
+  format?: string; chunks_sealed?: number; dropped_steps?: number;
   online?: boolean; mode?: string; command_id?: string; command_error?: string; batch_name?: string }
 type Props = { open: boolean; onClose: () => void }
 
@@ -98,6 +99,7 @@ export function RecordingPanel({ open, onClose }: Props) {
   }
 
   const active = state.status === 'recording'
+  const photoRollout = state.format === 'aloha-rollout-jpeg-v1'
   return <dialog ref={dialog} className="inference-settings-drawer recording-drawer" aria-labelledby="recording-title"
     onClose={onClose} onCancel={event => { event.preventDefault(); onClose() }}
     onClick={event => {
@@ -136,12 +138,16 @@ export function RecordingPanel({ open, onClose }: Props) {
       </fieldset>
       {folderBusy && <p role="status">正在读取或创建文件夹…</p>}
       {folderError && <p role="alert" className="conditioning-status error">{folderError}</p>}
-      {folderRoot && <p className="conditioning-description">保存根目录：{folderRoot}</p>}
-      <p className="conditioning-description">每批一个目录；批内 episode_0、episode_1 各含四路 MP4 和 episode.hdf5。换批修改名称；同名批次继续编号，不覆盖。</p>
+      {!photoRollout && folderRoot && <p className="conditioning-description">保存根目录：{folderRoot}</p>}
+      <p className="conditioning-description">{photoRollout
+        ? '每 30 秒封存四路照片和动作，后台传到 200。每次录制生成独立会话。'
+        : '每批一个目录；批内 episode_0、episode_1 各含四路 MP4 和 episode.hdf5。换批修改名称；同名批次继续编号，不覆盖。'}</p>
       <div className="conditioning-active" aria-live="polite">
         <strong>{state.online ? state.status : 'Runtime offline'} {state.paused ? ' · 已暂停 / Paused' : ''}</strong>
-        <span>{state.frames} frames</span>
+        <span>{state.frames} frames{photoRollout ? ` · ${state.chunks_sealed ?? 0} 包已封存` : ''}</span>
       </div>
+      {photoRollout && (state.dropped_steps ?? 0) > 0 &&
+        <p role="alert">录制队列遗漏了 {state.dropped_steps} 个动作步，已在索引中保留缺口。</p>}
       <fieldset className="conditioning-fieldset" disabled={state.status === 'saving' || !!pending}>
         <legend>采集结果评分 · 不是推理条件</legend>
         <p className="conditioning-description">可不评分。0 和 1 保留为原始采集标注，不会改写推理 Rating。</p>
@@ -166,7 +172,9 @@ export function RecordingPanel({ open, onClose }: Props) {
       <p className="conditioning-description">先启动任务，再开始录制。停止不是硬件急停；危险时请使用现场急停。</p>
       {pending && <p role="status">等待 runtime 确认…</p>}
       {(error || state.error) && <p className="conditioning-status error" role="alert">{error || state.error}</p>}
-      {state.path && <div className="recording-path"><strong>{state.status === 'saved' ? '已保存 EP：四路 MP4 + HDF5' : 'EP 输出位置'}</strong><code>{state.path}</code></div>}
+      {state.path && <div className="recording-path"><strong>{photoRollout
+        ? (state.status === 'saved' ? '本次录制已封存，后台上传' : '照片录制会话')
+        : (state.status === 'saved' ? '已保存 EP：四路 MP4 + HDF5' : 'EP 输出位置')}</strong><code>{state.path}</code></div>}
     </div>
   </dialog>
 }

@@ -80,6 +80,7 @@ class ImageRecorder:
         self.image_histories = {cam_name: deque() for cam_name in self.camera_names}
         self._image_lock = threading.RLock()
         self._received_at = {}
+        self.recording_frames = {}
 
         if init_node:
             rospy.init_node("image_recorder", anonymous=True)
@@ -126,7 +127,16 @@ class ImageRecorder:
             history.append((timestamp, rgb_image))
             while history and timestamp - history[0][0] > self.history_window_seconds:
                 history.popleft()
-            self._received_at[cam_name] = time.monotonic()
+            received = time.monotonic()
+            self._received_at[cam_name] = received
+            previous = self.recording_frames.get(cam_name)
+            self.recording_frames[cam_name] = {
+                "receive_id": 0 if previous is None else previous["receive_id"] + 1,
+                "ros_sequence": int(data.header.seq),
+                "ros_stamp_seconds": timestamp,
+                "received_monotonic": received,
+                "encoding": data.images[0].encoding,
+            }
         # setattr(self, f'{cam_name}_secs', data.images[0].header.stamp.secs)
         # setattr(self, f'{cam_name}_nsecs', data.images[0].header.stamp.nsecs)
         # cv2.imwrite('/home/lucyshi/Desktop/sample.jpg', cv_image)

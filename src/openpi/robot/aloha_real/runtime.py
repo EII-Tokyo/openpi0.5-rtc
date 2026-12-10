@@ -16,6 +16,7 @@ from openpi.robot.aloha_real.task_contract import task_contract
 
 from openpi.robot.aloha_real.leader_follower_demo import LeaderFollowerDemoController
 from openpi.robot.aloha_real.manual_intervention import ManualInterventionController
+from openpi.robot.aloha_real.photo_recording import PhotoRecording
 from openpi.robot.aloha_real.policy_recording import PolicyRecording
 from openpi.robot.aloha_real.video_memory_preview import VideoMemoryPreview
 from openpi.serving import base_policy as _base_policy
@@ -90,9 +91,12 @@ class Runtime:
         self._recording_paused = False
         self._recording_command_id = None
         self._recording_command_error = None
-        self._recording = PolicyRecording(
-            os.getenv("ALOHA_ROLLOUT_DIR", "/app/data/aloha_real/rollout_episodes"), fps=max_hz or 50.0
-        )
+        if os.getenv("ALOHA_ROLLOUT_FORMAT") == "jpeg_chunks":
+            self._recording = PhotoRecording(os.getenv("ALOHA_PHOTO_ROLLOUT_DIR", "/photo-rollouts"), fps=max_hz or 50.0)
+        else:
+            self._recording = PolicyRecording(
+                os.getenv("ALOHA_ROLLOUT_DIR", "/app/data/aloha_real/rollout_episodes"), fps=max_hz or 50.0
+            )
         
         # 任务状态管理
         self._current_task = None
@@ -340,6 +344,18 @@ class Runtime:
         self._publish_runtime_state(mode="paused")
         self._policy.reset()  # Wait for an old background RPC, then discard its chunks.
 
+    def _apply_policy_action(self, observation, action):
+        recorder = getattr(self, "_recording", None)
+        if not isinstance(recorder, PhotoRecording) or recorder.snapshot()["status"] != "recording":
+            self._environment.apply_action(action)
+            return
+
+        def capture(dispatch):
+            # Enqueue after publishing and before asking the cameras for the next observation.
+            recorder.append(observation["origin_observation"], action, dict(self._current_task), dispatch=dispatch)
+
+        self._environment.apply_action(action, on_dispatch=capture)
+
     def _process_recording_commands(self):
         """Serialize recording state changes with action execution on the control thread."""
         with self._task_lock:
@@ -356,6 +372,7 @@ class Runtime:
                     if self._recording.snapshot()["status"] in {"recording", "saving"}:
                         raise ValueError("A recording is already active or saving")
                     self._recording.start({"source": "policy_rollout", "task": dict(self._current_task),
+                                           "checkpoint": os.getenv("ALOHA_ROLLOUT_CHECKPOINT"),
                                            "annotations": command.get("annotations", {})}, batch_name=command.get("batch_name"))
                 elif action == "stop":
                     self._recording.finish(command.get("annotations", {}))
@@ -734,11 +751,12 @@ class Runtime:
         action = cycle.hold_action(observation["qpos"])
         if self._recording_hold.is_set():
             return True
-        self._environment.apply_action(action)
+        self._apply_policy_action(observation, action)
         self._last_action = action["actions"]
         self._recent_puppet_actions.append(list(self._last_action))
         recorder = getattr(self, "_recording", None)
-        if recorder is not None and recorder.snapshot()["status"] == "recording":
+        if (recorder is not None and not isinstance(recorder, PhotoRecording)
+                and recorder.snapshot()["status"] == "recording"):
             try:
                 recorder.append(observation["origin_observation"], action, dict(self._current_task))
             except Exception:
@@ -806,11 +824,11 @@ class Runtime:
         # A stop arriving during inference must not execute the newly returned chunk.
         if hold is not None and hold.is_set():
             return
-        self._environment.apply_action(action)
+        self._apply_policy_action(observation, action)
         action_done = time.monotonic()
         self._report_control_timing(step_started, observation_done, infer_started, infer_done, action_done)
         recorder = getattr(self, "_recording", None)
-        if recorder is not None:
+        if recorder is not None and not isinstance(recorder, PhotoRecording):
             try:
                 recorder.append(observation["origin_observation"], action, dict(self._current_task))
             except Exception:

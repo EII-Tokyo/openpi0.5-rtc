@@ -2,6 +2,7 @@
 # ruff: noqa
 import collections
 import copy
+import os
 import time
 from typing import Optional, List
 import dm_env
@@ -201,6 +202,8 @@ class RealEnv:
         # self.last_right_gripper_error = right_gripper_error
         # self.last_left_gripper_desired_pos_normalized = left_gripper_desired_pos_normalized
         # self.last_right_gripper_desired_pos_normalized = right_gripper_desired_pos_normalized
+        return left_gripper_desired_joint, right_gripper_desired_joint
+
 
     def _reset_joints(self):
         robot_utils.move_arms(
@@ -226,10 +229,16 @@ class RealEnv:
 
     def get_observation(self):
         obs = collections.OrderedDict()
+        record_photos = os.getenv("ALOHA_ROLLOUT_FORMAT") == "jpeg_chunks"
         obs["qpos"] = self.get_qpos()
         obs["qvel"] = self.get_qvel()
         obs["effort"] = self.get_effort()
-        obs["images"] = self.get_images()
+        if record_photos:
+            obs["joint_snapshot_monotonic"] = time.monotonic()
+        with self.image_recorder._image_lock:
+            obs["images"] = self.get_images()
+            if record_photos:
+                obs["recording_camera_frames"] = dict(self.image_recorder.recording_frames)
         return obs
 
     def get_reward(self):
@@ -284,7 +293,7 @@ class RealEnv:
             step_type=dm_env.StepType.MID, reward=self.get_reward(), discount=None, observation=self.get_observation()
         )
         
-    def step(self, action):
+    def step(self, action, *, on_dispatch=None):
         joint_limits_lower = np.asarray(self.puppet_bot_left.arm.group_info.joint_lower_limits, dtype=float)
         joint_limits_upper = np.asarray(self.puppet_bot_left.arm.group_info.joint_upper_limits, dtype=float)
         state_len = int(len(action) / 2)
@@ -303,13 +312,26 @@ class RealEnv:
             joint_limits_upper,
             continuous_roll_joints=self._continuous_roll_joints,
         )
+        before_publish = time.monotonic() if on_dispatch is not None else None
         if self._continuous_roll_joints:
             robot_utils.publish_arm_positions(self.puppet_bot_left, left_arm_positions)
             robot_utils.publish_arm_positions(self.puppet_bot_right, right_arm_positions)
         else:
-            self.puppet_bot_left.arm.set_joint_positions(left_arm_positions, blocking=False)
-            self.puppet_bot_right.arm.set_joint_positions(right_arm_positions, blocking=False)
-        self.set_gripper_pose(left_action[-1], right_action[-1])
+            left_accepted = self.puppet_bot_left.arm.set_joint_positions(left_arm_positions, blocking=False)
+            right_accepted = self.puppet_bot_right.arm.set_joint_positions(right_arm_positions, blocking=False)
+        left_gripper, right_gripper = self.set_gripper_pose(left_action[-1], right_action[-1])
+        if on_dispatch is not None:
+            on_dispatch({
+                "before_publish_monotonic": before_publish,
+                "after_publish_monotonic": time.monotonic(),
+                "after_publish_unix_ns": time.time_ns(),
+                "left_arm_joint_radians": left_arm_positions.tolist(),
+                "right_arm_joint_radians": right_arm_positions.tolist(),
+                # The continuous path publishes directly to ROS without an SDK acceptance result.
+                "arm_sdk_accepted": None if self._continuous_roll_joints else [bool(left_accepted), bool(right_accepted)],
+                "left_gripper_joint": float(left_gripper),
+                "right_gripper_joint": float(right_gripper),
+            })
         return dm_env.TimeStep(
             step_type=dm_env.StepType.MID, reward=self.get_reward(), discount=None, observation=self.get_observation()
         )
@@ -391,8 +413,8 @@ class AlohaRealEnvironment:
             **({"joint_position_history": self._joint_history.sample()} if self._joint_history is not None else {}),
         }
 
-    def apply_action(self, action: dict) -> None:
-        self._ts = self._env.step(action["actions"])
+    def apply_action(self, action: dict, *, on_dispatch=None) -> None:
+        self._ts = self._env.step(action["actions"], on_dispatch=on_dispatch)
         self._capture_joint_position()
 
     def stop(self) -> None:
