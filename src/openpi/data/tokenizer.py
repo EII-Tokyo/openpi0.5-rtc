@@ -46,7 +46,7 @@ class PaligemmaTokenizer:
 
             if current_task not in (TASKS if current_task_catalog is None else current_task_catalog):
                 raise ValueError("Current task must be one of the configured instructions")
-            cleaned_text = camera_low_prompt(cleaned_text, "")
+            cleaned_text = camera_low_prompt(cleaned_text, "" if camera_low_position is None else camera_low_position)
             cleaned_text += f"\nCurrent task: {current_task}"
         else:
             cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)

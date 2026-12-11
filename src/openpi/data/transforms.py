@@ -309,6 +309,7 @@ class TokenizePrompt(DataTransformFn):
     long_memory: LongMemoryConfig | None = None
     binary_current_task: bool = False
     three_current_tasks: bool = False
+    include_camera_low_position: bool = False
 
     def __call__(self, data: DataDict) -> DataDict:
         if (prompt := data.pop("prompt", None)) is None:
@@ -347,7 +348,10 @@ class TokenizePrompt(DataTransformFn):
         if self.binary_current_task or self.three_current_tasks:
             from openpi.shared.binary_twist_task import NORMAL
 
-            metadata = {"current_task": NORMAL if current_task is None else current_task}
+            current_task_metadata = {"current_task": NORMAL if current_task is None else current_task}
+            if self.include_camera_low_position:
+                current_task_metadata["camera_low_position"] = metadata.get("camera_low_position", "")
+            metadata = current_task_metadata
             if self.three_current_tasks:
                 from openpi.data.three_twist_stages import TASKS
 
@@ -518,12 +522,15 @@ class AlohaTransformPipeline:
     metadata_dropout: DropPromptMetadata | None = None
     binary_current_task: bool = False
     three_current_tasks: bool = False
+    include_camera_low_position: bool = False
     norm_stats: dict[str, NormStats] | None = dataclasses.field(init=False, repr=False, compare=False)
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.binary_current_task and self.three_current_tasks:
             raise ValueError("Choose one current-task catalog")
+        if self.include_camera_low_position and not self.include_low:
+            raise ValueError("Camera low position requires the low camera input")
         if (self.binary_current_task or self.three_current_tasks) and (
             self.long_memory is not None or self.joint_position_history is not None or self.metadata_dropout is not None
         ):
@@ -591,6 +598,8 @@ class AlohaTransformPipeline:
                          "joint_position_history", "long_memory", "action_loss_mask")
         if self.binary_current_task or self.three_current_tasks:
             optional_keys = ("current_task", "action_loss_mask")
+            if self.include_camera_low_position:
+                optional_keys += ("camera_low_position",)
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
             structure["mistake"] = "mistake_for_prompt"
         return RepackTransform(structure, optional_keys=optional_keys)
@@ -617,6 +626,7 @@ class AlohaTransformPipeline:
                     long_memory=self.long_memory,
                     binary_current_task=self.binary_current_task,
                     three_current_tasks=self.three_current_tasks,
+                    include_camera_low_position=self.include_camera_low_position,
                 ),
                 PadStatesAndActions(self.action_dim),
             ]
