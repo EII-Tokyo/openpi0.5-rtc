@@ -5233,9 +5233,9 @@ _CONFIGS.append(
 
 _CONFIGS.append(
     TrainConfig(
-        name='eii_twist_cam4_448_pool256_six_task_mistake_no_rtc_capture_operator_mb64_20k_20261210',
+        name='eii_twist_cam4_448_pool256_58repo_six_task_mistake_no_rtc_capture_operator_20k_20261213',
         project_name='openpi',
-        exp_name='twist59-capture-operator-20261210',
+        exp_name='twist58-capture-operator-20261213',
         model=pi0_config.Pi0Config(
             image_resolution=(448, 448),
             image_tokens_per_image=256,
@@ -5244,7 +5244,7 @@ _CONFIGS.append(
             rtc_max_delay=10,
             image_keys=('cam_high', 'cam_low', 'cam_left_wrist', 'cam_right_wrist'),
         ),
-        weight_loader=weight_loaders.CheckpointWeightLoader('/workspace/twist48-dec07-dec08-20261210/weights/pi05_base/params'),
+        weight_loader=weight_loaders.CheckpointWeightLoader('/workspace/twist37/weights/pi05_base/params'),
         lr_schedule=_optimizer.CosineDecaySchedule(
             warmup_steps=2000,
             peak_lr=2.5e-05,
@@ -5319,7 +5319,6 @@ _CONFIGS.append(
                 'lyl472324464/2026-12-04-real-robot-unscrew-reviewed-1150-lerobot-without-rinse',
                 'lyl472324464/2026-12-07-real-robot-unscrew-reviewed-1434-ckpt19000-lerobot-without-rinse',
                 'lyl472324464/2026-12-07-real-robot-unscrew-reviewed-1445-ckpt15000-lerobot-without-rinse',
-                'lyl472324464/2026-12-07-real-robot-unscrew-reviewed-1646-ckpt15000-lerobot-without-rinse',
                 'lyl472324464/2026-12-07-real-robot-unscrew-reviewed-1715-ckpt10000-lerobot-without-rinse',
                 'lyl472324464/2026-12-07-real-robot-unscrew-reviewed-1759-ckpt14000-lerobot-without-rinse',
                 'lyl472324464/2026-12-08-real-robot-unscrew-reviewed-0904-ckpt10000-lerobot-without-rinse',
@@ -5368,10 +5367,10 @@ _CONFIGS.append(
                 action_dim=32,
             ),
         ),
-        checkpoint_base_dir='/workspace/twist59-capture-operator-20261210/checkpoints',
+        checkpoint_base_dir='/workspace/twist58-capture-operator-20261213/checkpoints',
         seed=42,
-        batch_size=64,
-        gradient_accumulation_steps=4,
+        batch_size=16,
+        gradient_accumulation_steps=16,
         num_workers=16,
         num_train_steps=20000,
         log_interval=10,
@@ -5381,7 +5380,7 @@ _CONFIGS.append(
         resume=False,
         wandb_enabled=False,
         policy_metadata={'conditioning': 'six_tasks_mistake_line_no_memory_20261210', 'source_config': 'eii_data_system_without_rinse_cam3_fullft_h200_return_home_29repo', 'dataset_mixture': 'twist48_plus_reviewed_dec07_dec08', 'source103_base': 'dbdca0b', 'native_config': True, 'dataset_backend': 'parquet', 'action_loss_mask': True, 'mask_subtask_boundaries': True, 'padding_mask_metadata_key': 'mask_padded_actions', 'image_history': False, 'joint_position_history': False, 'prompt_format': 'multiline_mistake_semicolon_20261204'},
-        fsdp_devices=4,
+        fsdp_devices=2,
     )
 )
 
