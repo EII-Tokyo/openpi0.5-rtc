@@ -1,3 +1,4 @@
+from openpi.robot.aloha_real import auto_rollout
 import logging
 import threading
 import time
@@ -335,6 +336,7 @@ class Runtime:
             self._run()
         finally:
             # 停止Redis监听
+            auto_rollout.finish(self, wait=True)
             self._stop_redis_listener()
             self._recording.close()
 
@@ -363,6 +365,7 @@ class Runtime:
         self._is_waiting_for_task = True
         self._recording.finish()
         self._publish_runtime_state(mode="paused")
+        auto_rollout.finish(self)
         self._policy.reset()  # Wait for an old background RPC, then discard its chunks.
 
     def _process_recording_commands(self):
@@ -390,6 +393,7 @@ class Runtime:
                         raise ValueError("No paused policy task to resume")
                     if self._recording.snapshot()["status"] in {"recording", "saving", "error"}:
                         raise ValueError("Wait until recording is saved; resolve any recording error first")
+                    auto_rollout.finish(self)
                     self._policy.reset()
                     self._recording_paused = False
                     self._recording_hold.clear()
@@ -418,6 +422,7 @@ class Runtime:
         """Runs a single episode."""
         logging.info("Starting episode...")
         self._environment.reset()
+        auto_rollout.finish(self)
         self._policy.reset()
         if self._task_cycle is not None:
             self._task_cycle.set_home(self._environment.get_joint_feedback()["qpos"])
@@ -642,6 +647,7 @@ class Runtime:
             for key in METADATA_KEYS:
                 task_data.pop(key, None)
             task_data.update(metadata)
+            auto_rollout.finish(self)
             self._policy.reset()
             logging.info(f"开始执行任务: {task_name}")
             for subscriber in self._subscribers:
@@ -653,6 +659,7 @@ class Runtime:
         elif task_num == "3":
             logging.info("收到停止指令，进入人机协作模式")
             self._current_task = task_data
+            auto_rollout.finish(self)
             self._policy.reset()
             episode_subdir = task_data.get("manual_dataset_subdir")
             for subscriber in self._subscribers:
@@ -668,6 +675,7 @@ class Runtime:
             logging.info("收到遥操作体验指令，进入leader-follower演示模式")
             self._current_task = task_data
             self._is_waiting_for_task = False
+            auto_rollout.finish(self)
             self._policy.reset()
             if self._last_action is not None:
                 for subscriber in self._subscribers:
@@ -680,6 +688,7 @@ class Runtime:
             # 回到初始位置
             self._environment.stop()
             # 停止agent
+            auto_rollout.finish(self)
             self._policy.reset()   
             # 通知subscriber episode结束
             for subscriber in self._subscribers:
@@ -688,6 +697,7 @@ class Runtime:
         elif task_num == "5":
             logging.info("收到回到sleep位置并退出指令，退出程序")
             self._environment.sleep_arms()
+            auto_rollout.finish(self)
             self._policy.reset()
             for subscriber in self._subscribers:
                 subscriber.on_episode_end()
@@ -707,6 +717,7 @@ class Runtime:
             return
         # Called by the control thread, never by the Redis listener. Reset waits
         # for an in-flight RPC, then discards all actions from the old condition.
+        auto_rollout.finish(self)
         self._policy.reset()
         self._current_task = {key: value for key, value in self._current_task.items() if key not in METADATA_KEYS}
         self._current_task.update(metadata)
@@ -718,6 +729,7 @@ class Runtime:
         if (getattr(self, "_task_cycle", None) is None or not self._is_waiting_for_task
                 or self._current_task is not None or self._pending_task is None or self._recording_hold.is_set()):
             return
+        auto_rollout.finish(self)
         self._policy.reset()
         metadata = {}
         if self._redis_client is not None:
@@ -767,6 +779,7 @@ class Runtime:
         if self._recording_hold.is_set():
             return True
         self._environment.apply_action(action)
+        auto_rollout.record(self, observation, action, hold=True)
         self._last_action = action["actions"]
         self._recent_puppet_actions.append(list(self._last_action))
         recorder = getattr(self, "_recording", None)
@@ -785,6 +798,7 @@ class Runtime:
         pending = self._pending_task
         self._enter_waiting()
         self._pending_task = pending
+        auto_rollout.finish(self)
         self._policy.reset()  # Discard old actions before the next control tick selects a task.
         with self._task_lock:
             interrupt = self._latest_task is not None and str(self._latest_task.get("task_num")) in {"3", "4", "5", "6"}
@@ -813,6 +827,7 @@ class Runtime:
             target = sorting.observe(self._environment.sorting_snapshot)
             refresh = sorting.generation != generation
             if refresh:
+                auto_rollout.finish(self)
                 self._policy.reset()
             status = (sorting.state, sorting.generation, sorting.latency_ms)
             if status != getattr(self, "_last_sorting_status", None):
@@ -856,6 +871,7 @@ class Runtime:
         if hold is not None and hold.is_set():
             return
         self._environment.apply_action(action)
+        auto_rollout.record(self, observation, action)
         action_done = time.monotonic()
         self._report_control_timing(step_started, observation_done, infer_started, infer_done, action_done)
         recorder = getattr(self, "_recording", None)
