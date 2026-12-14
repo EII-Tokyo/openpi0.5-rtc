@@ -1,5 +1,7 @@
 # Ignore lint errors because this file is mostly copied from ACT (https://github.com/tonyzhaozh/act).
 # ruff: noqa
+import threading
+import time
 from collections import deque
 import json
 import math
@@ -70,6 +72,9 @@ class ImageRecorder:
         history_num_frames: int = 1,
         history_stride_seconds: float = 1.0,
     ):
+        self._image_lock = threading.RLock()
+        self._received_at = {}
+        self.recording_frames = {}
         self.is_debug = is_debug
         self.bridge = CvBridge()
         self.camera_names = ["cam_high", "cam_low", "cam_left_wrist", "cam_right_wrist"]
@@ -104,28 +109,38 @@ class ImageRecorder:
     def image_cb(self, cam_name, data):
         rgb_image = self.bridge.imgmsg_to_cv2(data.images[0], desired_encoding="passthrough")
         timestamp = data.header.stamp.secs + data.header.stamp.nsecs * 1e-9
-        setattr(
-            self,
-            f"{cam_name}_rgb_image",
-            rgb_image,
-        )
-        # setattr(
-        #     self,
-        #     f"{cam_name}_depth_image",
-        #     self.bridge.imgmsg_to_cv2(data.images[1], desired_encoding="mono16"),
-        # )
-        setattr(
-            self,
-            f"{cam_name}_timestamp",
-            timestamp,
-        )
-        history = self.image_histories[cam_name]
-        history.append((timestamp, rgb_image))
-        while history and timestamp - history[0][0] > self.history_window_seconds:
-            history.popleft()
-        # setattr(self, f'{cam_name}_secs', data.images[0].header.stamp.secs)
-        # setattr(self, f'{cam_name}_nsecs', data.images[0].header.stamp.nsecs)
-        # cv2.imwrite('/home/lucyshi/Desktop/sample.jpg', cv_image)
+        with self._image_lock:
+            setattr(
+                self,
+                f"{cam_name}_rgb_image",
+                rgb_image,
+            )
+            # setattr(
+            #     self,
+            #     f"{cam_name}_depth_image",
+            #     self.bridge.imgmsg_to_cv2(data.images[1], desired_encoding="mono16"),
+            # )
+            setattr(
+                self,
+                f"{cam_name}_timestamp",
+                timestamp,
+            )
+            history = self.image_histories[cam_name]
+            history.append((timestamp, rgb_image))
+            while history and timestamp - history[0][0] > self.history_window_seconds:
+                history.popleft()
+            # setattr(self, f'{cam_name}_secs', data.images[0].header.stamp.secs)
+            # setattr(self, f'{cam_name}_nsecs', data.images[0].header.stamp.nsecs)
+            # cv2.imwrite('/home/lucyshi/Desktop/sample.jpg', cv_image)
+            self._received_at[cam_name] = time.monotonic()
+            previous = self.recording_frames.get(cam_name)
+            self.recording_frames[cam_name] = {
+                "receive_id": 0 if previous is None else previous["receive_id"] + 1,
+                "ros_sequence": int(getattr(data.header, "seq", 0)),
+                "ros_stamp_seconds": timestamp,
+                "received_monotonic": self._received_at[cam_name],
+                "encoding": getattr(data.images[0], "encoding", "unknown"),
+            }
         if self.is_debug:
             getattr(self, f"{cam_name}_timestamps").append(
                 data.images[0].header.stamp.secs + data.images[0].header.stamp.nsecs * 1e-9
