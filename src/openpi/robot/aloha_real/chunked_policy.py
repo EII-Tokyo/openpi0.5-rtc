@@ -1,3 +1,4 @@
+from openpi.robot.aloha_real import auto_rollout
 from typing import Dict, Literal
 import json
 import logging
@@ -123,7 +124,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
                 # np.savetxt("last_origin_actions.txt", self._last_origin_actions, fmt='%.6f')
                 rpc_start = time.monotonic()
                 if self._chunking_mode == "inference_time":
-                    self._background_results = self._policy.infer(
+                    self._background_results = auto_rollout.infer(self,
                         self._obs,
                         prev_action=norm_action,
                         chunking_mode="inference_time",
@@ -132,7 +133,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
                     action_prefix = np.zeros_like(norm_action)
                     overlap_prefix = norm_action[self._rtc_replan_start_step : self._rtc_replan_start_step + self._rtc_handoff_delay_steps]
                     action_prefix[: overlap_prefix.shape[0]] = overlap_prefix
-                    self._background_results = self._policy.infer(
+                    self._background_results = auto_rollout.infer(self,
                         self._obs,
                         chunking_mode="training_time",
                         action_prefix=action_prefix,
@@ -182,7 +183,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
         if self._chunking_mode != "sync":
             # init     
             if self._last_results is None:
-                self._last_results = self._policy.infer(obs, chunking_mode="sync")
+                self._last_results = auto_rollout.infer(self, obs, chunking_mode="sync")
                 self._inference_prompt = self._last_results.get("inference_prompt")
                 self._task_phase = self._last_results.get("task_phase")
                 self._last_origin_actions = self._last_results["origin_actions"]
@@ -194,6 +195,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
             if self._task_phase is not None:
                 results["task_phase"] = self._task_phase
             self._obs = obs
+            auto_rollout.select(self)
             self._cur_step += 1
 
             # Wait until the handoff point, then swap in the background RTC chunk.
@@ -209,7 +211,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
             return results
         else:
             if self._last_results is None:
-                self._last_results = self._policy.infer(obs)
+                self._last_results = auto_rollout.infer(self, obs)
                 self._inference_prompt = self._last_results.get("inference_prompt")
                 self._cur_step = 0
 
@@ -220,6 +222,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
                     return x
 
             results = tree.map_structure(slicer, self._last_results)
+            auto_rollout.select(self)
             self._cur_step += 1
 
             if self._cur_step >= self._sync_replan_interval:

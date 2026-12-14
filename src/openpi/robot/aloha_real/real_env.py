@@ -312,7 +312,7 @@ class RealEnv:
             joint_limits_upper,
             continuous_roll_joints=self._continuous_roll_joints,
         )
-        before_publish = time.monotonic() if on_dispatch is not None else None
+        before_publish = time.monotonic()
         if self._continuous_roll_joints:
             robot_utils.publish_arm_positions(self.puppet_bot_left, left_arm_positions)
             robot_utils.publish_arm_positions(self.puppet_bot_right, right_arm_positions)
@@ -320,8 +320,7 @@ class RealEnv:
             left_accepted = self.puppet_bot_left.arm.set_joint_positions(left_arm_positions, blocking=False)
             right_accepted = self.puppet_bot_right.arm.set_joint_positions(right_arm_positions, blocking=False)
         left_gripper, right_gripper = self.set_gripper_pose(left_action[-1], right_action[-1])
-        if on_dispatch is not None:
-            on_dispatch({
+        self._rollout_dispatch = {
                 "before_publish_monotonic": before_publish,
                 "after_publish_monotonic": time.monotonic(),
                 "after_publish_unix_ns": time.time_ns(),
@@ -331,7 +330,9 @@ class RealEnv:
                 "arm_sdk_accepted": None if self._continuous_roll_joints else [bool(left_accepted), bool(right_accepted)],
                 "left_gripper_joint": float(left_gripper),
                 "right_gripper_joint": float(right_gripper),
-            })
+            }
+        if on_dispatch is not None:
+            on_dispatch(dict(self._rollout_dispatch))
         return dm_env.TimeStep(
             step_type=dm_env.StepType.MID, reward=self.get_reward(), discount=None, observation=self.get_observation()
         )
