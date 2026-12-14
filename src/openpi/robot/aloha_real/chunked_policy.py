@@ -1,3 +1,4 @@
+from openpi.robot.aloha_real import auto_rollout
 from typing import Dict, Literal
 import json
 import logging
@@ -130,7 +131,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
                 # np.savetxt("norm_action.txt", norm_action, fmt='%.6f')
                 # np.savetxt("last_model_actions.txt", self._last_model_actions, fmt='%.6f')
                 rpc_start = time.monotonic()
-                self._background_results = self._policy.infer(
+                self._background_results = auto_rollout.infer(self,
                     self._obs,
                     prev_action=norm_action,
                     chunking_mode="inference_time",
@@ -204,7 +205,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
     @override
     def infer(self, obs: Dict) -> Dict:  # noqa: UP006
         if self._last_results is None:
-            full_results = self._policy.infer(
+            full_results = auto_rollout.infer(self,
                 obs,
                 chunking_mode="inference_time",
                 rlt_actor_enabled=self._rlt_actor_enabled,
@@ -218,6 +219,7 @@ class ChunkedPolicy(_base_policy.BasePolicy):
         replay_chunk = self._last_rlt_replay_chunk
         results = tree.map_structure(lambda x: x[self._cur_step, ...], self._last_results)
         self._obs = obs
+        auto_rollout.select(self)
         self._cur_step += 1
 
         # Wait until the handoff point, then swap in the background RTC chunk.

@@ -1,3 +1,4 @@
+from openpi.robot.aloha_real import auto_rollout
 import logging
 import threading
 import time
@@ -256,6 +257,7 @@ class Runtime:
             self._run()
         finally:
             # 停止Redis监听
+            auto_rollout.finish(self, wait=True)
             self._stop_redis_listener()
 
     def stop(self) -> None:
@@ -279,6 +281,7 @@ class Runtime:
         """Runs a single episode."""
         logging.info("Starting episode...")
         self._environment.reset()
+        auto_rollout.finish(self)
         self._policy.reset()
         
         last_step_time = time.time()
@@ -447,6 +450,7 @@ class Runtime:
         elif task_num == "3":
             logging.info("收到停止指令，进入人机协作模式")
             self._current_task = task_data
+            auto_rollout.finish(self)
             self._policy.reset()
             episode_subdir = task_data.get("manual_dataset_subdir")
             for subscriber in self._subscribers:
@@ -462,6 +466,7 @@ class Runtime:
             logging.info("收到遥操作体验指令，进入leader-follower演示模式")
             self._current_task = task_data
             self._is_waiting_for_task = False
+            auto_rollout.finish(self)
             self._policy.reset()
             if self._last_action is not None:
                 for subscriber in self._subscribers:
@@ -475,6 +480,7 @@ class Runtime:
             # 回到初始位置
             self._environment.stop()
             # 停止agent
+            auto_rollout.finish(self)
             self._policy.reset()   
             if task_data.get("defer_episode_save"):
                 logging.info("已停止agent，等待人工标注后再保存 RLT replay")
@@ -505,6 +511,7 @@ class Runtime:
             logging.info("收到回到sleep位置并退出指令，退出程序")
             self._set_rlt_actor_enabled(False)
             self._environment.sleep_arms()
+            auto_rollout.finish(self)
             self._policy.reset()
             for subscriber in self._subscribers:
                 subscriber.on_episode_end()
@@ -525,6 +532,7 @@ class Runtime:
 
         action = self._policy.infer(observation_with_task)
         self._environment.apply_action(action)
+        auto_rollout.record(self, observation, action)
         # 存储最后的action（用于task_num==3时移动master）
         self._last_action = action.get("actions") if isinstance(action, dict) and "actions" in action else None
         if self._last_action is not None:

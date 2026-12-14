@@ -28,6 +28,7 @@ services:
     network_mode: host
     privileged: true
     volumes:
+      - /home/eii/aloha-2.0/aloha_data/aloha_stationary:/collection-data
       - $PWD:/app
       - /data/openpi0.5-rtc/checkpoints:/app/checkpoints
 
