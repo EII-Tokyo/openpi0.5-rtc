@@ -1,0 +1,8 @@
+[Unit]
+Description=Upload automatic ALOHA photo rollouts to Host 200
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+Nice=10
+ExecStart=/usr/bin/python3 /home/eii/.local/lib/aloha-photo-rollouts/transfer_photo_rollouts.py send /home/eii/aloha-2.0/aloha_data/aloha_stationary/.policy-rollouts eii@192.168.1.200 /home/eii/.local/lib/aloha-photo-rollouts/transfer_photo_rollouts.py /data/eii/aloha-photo-rollouts
