@@ -10,7 +10,7 @@ from openpi.robot.aloha_real.chunked_policy import ChunkedPolicy
 class Client:
     def infer(self, obs, **kwargs):
         return dict(actions=np.arange(700).reshape(50,14)+obs['state'][0],
-                    origin_actions=np.zeros((50,32)),state=obs['state'],inference_prompt='test')
+                    model_actions=np.zeros((50,32)),origin_actions=np.zeros((50,32)),state=obs['state'],inference_prompt='test')
 
 def test_archive():
     with tempfile.TemporaryDirectory() as tmp:
@@ -34,6 +34,11 @@ def check(directory):
     c._background_running=False
     import threading
     c._reset_lock=threading.RLock()
+    c._background_done=threading.Event()
+    c._background_requested=threading.Event()
+    c._background_waiting=False
+    c._rlt_actor_enabled=False
+    c._chunk_index=0
     env=NS()
     runtime=NS(_policy=c,_environment=NS(_env=env),_current_task={'task_name':'test'})
     t=time.monotonic()
@@ -44,6 +49,8 @@ def check(directory):
     try:
         for i in range(4):
             if i==2:
+                c._background_done.set()
+                c._background_running=False
                 c._background_results=ar.infer(c,dict(state=np.full(14,1000)),chunking_mode="inference_time")
             act=c.infer(obs)
             env._rollout_dispatch=dict(after_publish_monotonic=time.monotonic(),after_publish_unix_ns=time.time_ns(),
