@@ -1,0 +1,7 @@
+# Automatic ALOHA policy rollouts
+
+On 103 the runtime writes /collection-data/.policy-rollouts (override with ALOHA_ACTION_ARCHIVE on a persistent mount). No Record click needed. Manual collection is separate. The user timer aloha-policy-rollouts-upload sends sealed JPEG v1 packages to 200. Keep the timer and a writable persistent mount when creating deployments. Check the mounted runtime source for auto_rollout.record before starting hardware.
+
+Read steps.jsonl inside each 30 s ZIP. The source is automatic_policy. observation.qpos/qvel/effort are feedback, policy_action is the selected target, and dispatch records the SDK/ROS command in joint units after arm limits. These are not motor acknowledgements. For each dispatch.prediction_id, the first use in a ZIP includes dispatch.prediction with the RPC input state, returned action sequence, optional origin_actions and prompt. action_index is zero-based before RTC handoff. Hold steps have no prediction. Camera JPEGs can repeat, be stale or be missing. ROS timestamps do not guarantee hardware synchrony.
+
+Recording is best effort. Encoder backlog first omits photos. A full queue counts lost steps in the end manifest. A process crash can leave a partial ZIP and an unsealed action journal. Only sealed packages are sent. Delivery requires a matching size/SHA-256 receipt. Low disk space (<10 GiB) stops the writer at chunk creation. Monitor logs and receipts. No automatic replay or training.
