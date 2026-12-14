@@ -155,6 +155,7 @@ class RealEnv:
         )
         self.gripper_command.cmd = right_gripper_desired_joint
         self.puppet_bot_right.gripper.core.pub_single.publish(self.gripper_command)
+        self._published_grippers = (left_gripper_desired_joint, right_gripper_desired_joint)
         # left_gripper_error = self.puppet_bot_left.dxl.robot_get_motor_registers(
         #     "single",
         #     "gripper",
@@ -229,7 +230,10 @@ class RealEnv:
         obs["qpos"] = self.get_qpos()
         obs["qvel"] = self.get_qvel()
         obs["effort"] = self.get_effort()
-        obs["images"] = self.get_images()
+        obs["joint_snapshot_monotonic"] = time.monotonic()
+        with self.image_recorder._image_lock:
+            obs["images"] = self.get_images()
+            obs["recording_camera_frames"] = dict(self.image_recorder.recording_frames)
         return obs
 
     def get_reward(self):
@@ -291,6 +295,8 @@ class RealEnv:
         left_action = action[:state_len]
         right_action = action[state_len:]
 
+        left_accepted = right_accepted = None
+        self._published_grippers = (None, None)
         left_arm_positions = robot_utils.clip_arm_joint_positions(
             left_action[:6],
             joint_limits_lower,
@@ -307,9 +313,18 @@ class RealEnv:
             robot_utils.publish_arm_positions(self.puppet_bot_left, left_arm_positions)
             robot_utils.publish_arm_positions(self.puppet_bot_right, right_arm_positions)
         else:
-            self.puppet_bot_left.arm.set_joint_positions(left_arm_positions, blocking=False)
-            self.puppet_bot_right.arm.set_joint_positions(right_arm_positions, blocking=False)
+            left_accepted = self.puppet_bot_left.arm.set_joint_positions(left_arm_positions, blocking=False)
+            right_accepted = self.puppet_bot_right.arm.set_joint_positions(right_arm_positions, blocking=False)
         self.set_gripper_pose(left_action[-1], right_action[-1])
+        self._rollout_dispatch = {
+            "after_publish_monotonic": time.monotonic(),
+            "after_publish_unix_ns": time.time_ns(),
+            "left_arm_joint_radians": left_arm_positions,
+            "right_arm_joint_radians": right_arm_positions,
+            "arm_sdk_accepted": [left_accepted, right_accepted],
+            "left_gripper_joint": self._published_grippers[0],
+            "right_gripper_joint": self._published_grippers[1],
+        }
         return dm_env.TimeStep(
             step_type=dm_env.StepType.MID, reward=self.get_reward(), discount=None, observation=self.get_observation()
         )
