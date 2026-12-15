@@ -48,7 +48,12 @@ class CameraBridge:
                 def _callback(message: RGBGrayscaleImage) -> None:
                     if not message.images:
                         return
-                    frame = self._image_msg_to_bgr(message.images[0])
+                    image = message.images[0]
+                    if image.encoding != "rgb8":
+                        rospy.logerr_throttle(5.0, "Expected rgb8 color image on /%s, got %s",
+                                              camera_name, image.encoding)
+                        return
+                    frame = self._image_msg_to_bgr(image)
                     if frame is None:
                         return
                     ok, jpeg = cv2.imencode(".jpg", frame, encode_args)
@@ -123,9 +128,7 @@ class CameraBridge:
         if image_msg.encoding == "rgb8":
             return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
         if image_msg.encoding == "bgr8":
-            # The current Aloha camera publisher labels frames as bgr8 even though the
-            # payload has already been channel-swapped into RGB order.
-            return cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+            return frame
         if image_msg.encoding == "rgba8":
             return cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
         if image_msg.encoding == "bgra8":
