@@ -80,7 +80,8 @@ class PhotoRecording:
                      batch_name=batch_name, error=None, session_id=session_id, chunks_sealed=0, dropped_steps=0)
         session = {"format": FORMAT, "session_id": session_id, "fps_nominal": self.fps,
                    "chunk_seconds": self.chunk_seconds, "cameras": list(CAMERAS),
-                   "camera_time_domain": "ros_header_seconds", "jpeg_quality": 95,
+                   "camera_time_domain": "ros_header_seconds",
+                    "camera_color_contract": "ros-rgb8-v1", "jpeg_quality": 95,
                    "metadata": {**metadata, "batch_name": batch_name}}
         self._thread = threading.Thread(target=self._write, args=(session,))
         self._thread.start()
@@ -167,6 +168,7 @@ class PhotoRecording:
 
 
 def _encode(image, encoding):
+    """Encode a camera array using its actual input order. OpenCV takes BGR."""
     frame = np.asarray(image)
     if frame.ndim == 4:
         frame = frame[-1]
