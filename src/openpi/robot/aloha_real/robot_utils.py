@@ -104,7 +104,13 @@ class ImageRecorder:
         time.sleep(0.5)
 
     def image_cb(self, cam_name, data):
-        rgb_image = self.bridge.imgmsg_to_cv2(data.images[0], desired_encoding="passthrough")
+        # RGBGrayscaleImage's first image is RGB. Reject the legacy incorrect bgr8 label
+        # so a mixed publisher/consumer deployment cannot silently swap channels.
+        if not data.images or data.images[0].encoding != "rgb8":
+            encoding = data.images[0].encoding if data.images else "missing"
+            rospy.logerr_throttle(5.0, "Expected rgb8 color image on /%s, got %s", cam_name, encoding)
+            return
+        rgb_image = self.bridge.imgmsg_to_cv2(data.images[0], desired_encoding="rgb8")
         timestamp = data.header.stamp.secs + data.header.stamp.nsecs * 1e-9
         with self._image_lock:
             setattr(
