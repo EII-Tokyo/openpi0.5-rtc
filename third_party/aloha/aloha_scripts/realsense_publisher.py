@@ -155,8 +155,8 @@ while not rospy.is_shutdown():
 
         sdk_color_frame = frameset.get_color_frame()
         color_frame = np.array(sdk_color_frame.get_data())
-        # Conver to RGB
-        color_frame = color_frame[..., ::-1]
+        # RealSense delivers BGR. Publish contiguous RGB bytes with an rgb8 label.
+        color_frame = np.ascontiguousarray(color_frame[..., ::-1])
         # depth_frame = np.array(frameset.get_depth_frame().get_data())
 
         rgb_imgs.append(color_frame)
@@ -165,7 +165,7 @@ while not rospy.is_shutdown():
         msg = RGBGrayscaleImage()
         msg.header.stamp = rospy.Time.now()
         exposure_metadata.capture(cam_name, sdk_color_frame, msg.header.stamp.to_sec())
-        msg.images.append(cv_bridge.cv2_to_imgmsg(color_frame, encoding="bgr8"))
+        msg.images.append(cv_bridge.cv2_to_imgmsg(color_frame, encoding="rgb8"))
         # msg.images.append(cv_bridge.cv2_to_imgmsg(depth_frame, encoding="mono16"))
         msgs.append(msg)
 
