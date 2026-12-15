@@ -78,12 +78,15 @@ def save_state(
     # Split params that can be used for inference into a separate item.
     with at.disable_typechecking():
         train_state, params = _split_params(state)
-    items = {
-        "assets": save_assets,
-        "train_state": train_state,
-        "params": {"params": params},
-    }
-    checkpoint_manager.save(step, items)
+    # Stage device arrays in pinned host memory before the background write.
+    checkpoint_manager.save(
+        step,
+        args=ocp.args.Composite(
+            assets=CallbackSave(save_assets),
+            train_state=ocp.args.PyTreeSave(train_state, enable_pinned_host_transfer=True),
+            params=ocp.args.PyTreeSave({"params": params}, enable_pinned_host_transfer=True),
+        ),
+    )
 
 
 def restore_state(
