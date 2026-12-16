@@ -30,6 +30,7 @@ class LeRobotAlohaDataConfig:
     mask_subtask_boundaries: bool = True
     merge_disposal_return: bool = False
     use_action_stage: bool = False
+    insert_only: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5384,6 +5385,61 @@ _CONFIGS.extend(
     )    for microbatch, accumulation in ((64, 4), (32, 8), (16, 16))
 )
 
+
+
+# Right-hand tube insertion only, with repeated terminal actions supervised.
+_CONFIGS.append(
+    TrainConfig(
+        name='eii_rinse_insert_only_2repo_cam4_448_pool256_nortc_5k_20261216',
+        exp_name='f90554a00446415e8938bd5ed00068e8',
+        model=pi0_config.Pi0Config(
+            image_keys=("cam_high", "cam_low", "cam_left_wrist", "cam_right_wrist"),
+            action_horizon=50,
+            image_resolution=(448, 448),
+            image_tokens_per_image=256,
+            max_token_len=200,
+            training_time_rtc=False,
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader(_PI05_BASE_PARAMS),
+        lr_schedule=_optimizer.CosineDecaySchedule(
+            warmup_steps=1000, peak_lr=2.5e-5, decay_steps=5000, decay_lr=2.5e-6,
+        ),
+        data=LeRobotAlohaDataConfig(
+            repo_ids=['lyl472324464/rinse__jia-long__insert-2026-12-15__2026-12-15_insert-01__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__insert-2026-12-15__2026-12-15_insert-02__lerobot__with-rinse'],
+            dataset_backend="parquet",
+            mask_subtask_boundaries=False,
+            insert_only=True,
+            transform_pipeline=_transforms.AlohaTransformPipeline(
+                include_low=True,
+                image_resolution=(448, 448),
+                max_token_len=200,
+                discrete_state_input=True,
+                assets=_transforms.AssetsConfig(
+                    assets_dir="assets/eii_rinse_insert_only_2repo_cam4_448_pool256_nortc_5k_20261216",
+                    asset_id="trossen",
+                ),
+                language_source="task",
+            ),
+        ),
+        checkpoint_base_dir="/data/eii-platform/training-users/lyl/runs/f90554a00446415e8938bd5ed00068e8/runs/f90554a00446415e8938bd5ed00068e8/checkpoints",
+        batch_size=32,
+        gradient_accumulation_steps=8,
+        num_workers=16,
+        num_train_steps=5000,
+        log_interval=10,
+        save_interval=1000,
+        keep_period=5000,
+        fsdp_devices=2,
+        wandb_entity="yonglianglu2",
+        policy_metadata={
+            "dataset_backend": "parquet",
+            "insert_only": True,
+            "task": "insert",
+            "mask_padded_actions": False,
+            "mask_subtask_boundaries": False,
+        },
+    )
+)
 
 _CONFIGS_DICT = {config.name: config for config in _CONFIGS}
 

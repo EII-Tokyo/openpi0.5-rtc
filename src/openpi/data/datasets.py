@@ -366,6 +366,14 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         from openpi.data.long_memory import LongMemoryDataset
 
         pipeline = data_config.transform_pipeline
+        if data_config.insert_only:
+            if (
+                pipeline.long_memory is not None or pipeline.language_source != "task"
+                or data_config.mask_subtask_boundaries or data_config.use_action_loss_mask
+                or data_config.train_episode_indices is not None or data_config.merge_disposal_return
+                or data_config.use_action_stage
+            ):
+                raise ValueError("Insert-only training requires the task prompt and unmasked isolated clips")
         if pipeline.high_camera_mosaic or pipeline.video_memory_num_frames != 1 or pipeline.joint_position_history:
             raise ValueError("The native Parquet reader requires single-frame observations")
         dataset = ParquetDataset(
@@ -374,6 +382,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             merge_disposal_return=data_config.merge_disposal_return,
             use_action_stage=data_config.use_action_stage,
             six_task_catalog=bool(pipeline.long_memory and pipeline.long_memory.six_task_catalog),
+            insert_only=data_config.insert_only,
         )
         train_episodes = None
         if data_config.train_episode_indices is not None:
@@ -389,6 +398,8 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             return torch.utils.data.Subset(dataset, np.flatnonzero(train_episodes))
         return dataset
 
+    if data_config.insert_only:
+        raise ValueError("Insert-only training uses the native Parquet reader")
     _load_legacy_reader()
     repo_ids = data_config.repo_ids
     if not repo_ids:

@@ -43,7 +43,7 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 class ParquetRepo:
     def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
-                 six_task_catalog=False):
+                 six_task_catalog=False, insert_only=False):
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
@@ -52,8 +52,12 @@ class ParquetRepo:
         self.cameras = tuple(f"observation.images.{name}" for name in cameras)
         self.image_columns = tuple(key for key in self.cameras if info["features"][key]["dtype"] == "image")
         columns = ["index", "frame_index", "episode_index", "timestamp", "task_index", "subtask",
-                   "observation.state", "action", SUBTASK_LAST_50]
-        if uses_legacy_padding_column(info):
+                   "observation.state", "action"]
+        if insert_only:
+            columns.append("is_for_training")
+        else:
+            columns.append(SUBTASK_LAST_50)
+        if not insert_only and uses_legacy_padding_column(info):
             columns.append(MASK_PADDED_ACTIONS)
         table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
@@ -62,13 +66,13 @@ class ParquetRepo:
         self.states = np.asarray(table["observation.state"].to_pylist(), dtype=np.float32)
         if not np.array_equal(table["index"].to_numpy(), np.arange(len(table))):
             raise ValueError(f"{repo_id}: invalid dense row indices")
-        if table[SUBTASK_LAST_50].type != pa.bool_() or table[SUBTASK_LAST_50].null_count:
+        if not insert_only and (table[SUBTASK_LAST_50].type != pa.bool_() or table[SUBTASK_LAST_50].null_count):
             raise ValueError(f"{repo_id}: {SUBTASK_LAST_50} must contain one boolean per row")
-        self.mask_padding = repo_padding_policy(info, table, repo_id)
+        self.mask_padding = False if insert_only else repo_padding_policy(info, table, repo_id)
         self.labels = [subtask_name(raw) for raw in self.hf_dataset["subtask"]]
         episode_ids = self.hf_dataset["episode_index"]
         self.stage_end, actual_tail = subtask_bounds(episode_ids, self.labels)
-        if not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
+        if not insert_only and not np.array_equal(actual_tail, table[SUBTASK_LAST_50].to_numpy()):
             raise ValueError(f"{repo_id}: subtask tail markers disagree with annotations")
         self.merged_return_boundaries = []
         if six_task_catalog or merge_disposal_return:
@@ -123,9 +127,31 @@ class ParquetRepo:
             cursor = end
         if cursor != len(table):
             raise ValueError(f"{repo_id}: incomplete episode coverage")
+        self.insert_clips = self._find_insert_clips(table["is_for_training"]) if insert_only else None
         self.data_path = info["data_path"]
         self._videos = OrderedDict()
         self._images = OrderedDict()
+
+    def _find_insert_clips(self, is_for_training):
+        """Find the single labeled insertion span in each published episode."""
+        insert = np.asarray([
+            (annotation.get("bottle_state"), annotation.get("subtask"))
+            == ("Bottle in left hand, tube in right hand", "Insert tube into bottle")
+            for annotation in map(json.loads, self.hf_dataset["subtask"])
+        ])
+        if is_for_training.type != pa.bool_() or is_for_training.null_count:
+            raise ValueError(f"{self.repo_id}: invalid is_for_training field")
+        eligible = is_for_training.to_numpy()
+        clips = {}
+        for episode_id, episode in self.episodes.items():
+            start, end = episode["dataset_from_index"], episode["dataset_to_index"]
+            rows = start + np.flatnonzero(insert[start:end])
+            if not rows.size or rows.size != rows[-1] - rows[0] + 1:
+                raise ValueError(f"{self.repo_id} EP {episode_id}: expected one uninterrupted insertion")
+            if not eligible[rows].all():
+                raise ValueError(f"{self.repo_id} EP {episode_id}: insertion includes excluded frames")
+            clips[episode_id] = (int(rows[0]), int(rows[-1]) + 1)
+        return clips
 
     def __getstate__(self):
         return {**self.__dict__, "_videos": OrderedDict(), "_images": OrderedDict()}
@@ -172,6 +198,10 @@ class ParquetRepo:
         episode_id = int(rows["episode_index"][index])
         episode = self.episodes[episode_id]
         end = episode["dataset_to_index"]
+        if self.insert_clips is not None:
+            start, end = self.insert_clips[episode_id]
+            if not start <= index < end:
+                raise IndexError("Sample is outside the insertion clip")
         targets = index + np.arange(horizon)
         stage_end = int(self.stage_end[index]) if mask_subtask_boundaries else end
         valid, padded = action_loss_mask(
@@ -182,8 +212,12 @@ class ParquetRepo:
         result = {key: rows[key][index] for key in ("episode_index", "frame_index", "timestamp", "subtask")}
         result.update(index=index, action=self.actions[np.minimum(targets, end - 1)],
                       action_loss_mask=valid, action_is_pad=padded,
-                      task=self.tasks[rows["task_index"][index]],
+                      task="insert" if self.insert_clips is not None else self.tasks[rows["task_index"][index]],
                       operator=episode.get("operator") or "", camera_low_position=self.position)
+        if self.insert_clips is not None:
+            result.pop("subtask")
+            result.pop("operator")
+            result.pop("camera_low_position")
         if self.action_stages is not None:
             result["action_stage"] = self.action_stages[index]
             result["mistake"] = self.mistakes[index]
@@ -198,17 +232,25 @@ class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
-                 use_action_stage=False, six_task_catalog=False):
+                 use_action_stage=False, six_task_catalog=False, insert_only=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
         unique = {
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
-                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog)
+                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog,
+                              insert_only=insert_only)
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]
-        self.ends = np.cumsum([len(repo) for repo in self._datasets])
+        self.selected_rows = [
+            np.concatenate([np.arange(start, end) for start, end in repo.insert_clips.values()])
+            for repo in self._datasets
+        ] if insert_only else None
+        lengths = [len(repo) for repo in self._datasets] if self.selected_rows is None else [
+            len(rows) for rows in self.selected_rows
+        ]
+        self.ends = np.cumsum(lengths)
         self.horizon = horizon
         self.mask_subtask_boundaries = mask_subtask_boundaries
 
@@ -221,6 +263,8 @@ class ParquetDataset:
             raise IndexError(index)
         repo = bisect_right(self.ends, index)
         local = index - (int(self.ends[repo - 1]) if repo else 0)
+        if self.selected_rows is not None:
+            local = int(self.selected_rows[repo][local])
         sample = self._datasets[repo].sample(local, self.horizon,
                                               mask_subtask_boundaries=self.mask_subtask_boundaries)
         sample["dataset_index"] = repo
