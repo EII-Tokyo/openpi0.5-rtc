@@ -30,7 +30,7 @@ class LeRobotAlohaDataConfig:
     mask_subtask_boundaries: bool = True
     merge_disposal_return: bool = False
     use_action_stage: bool = False
-    insert_only: bool = False
+    truncate_after_insert: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5387,10 +5387,10 @@ _CONFIGS.extend(
 
 
 
-# Right-hand tube insertion only, with repeated terminal actions supervised.
+# Episode prefixes through tube insertion, with repeated terminal actions supervised.
 _CONFIGS.append(
     TrainConfig(
-        name='eii_rinse_insert_only_2repo_cam4_448_pool256_nortc_5k_20261216',
+        name='eii_rinse_through_insert_2repo_cam4_448_pool256_nortc_5k_20261216',
         exp_name='f90554a00446415e8938bd5ed00068e8',
         model=pi0_config.Pi0Config(
             image_keys=("cam_high", "cam_low", "cam_left_wrist", "cam_right_wrist"),
@@ -5408,14 +5408,14 @@ _CONFIGS.append(
             repo_ids=['lyl472324464/rinse__jia-long__insert-2026-12-15__2026-12-15_insert-01__lerobot__with-rinse', 'lyl472324464/rinse__jia-long__insert-2026-12-15__2026-12-15_insert-02__lerobot__with-rinse'],
             dataset_backend="parquet",
             mask_subtask_boundaries=False,
-            insert_only=True,
+            truncate_after_insert=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
                 include_low=True,
                 image_resolution=(448, 448),
                 max_token_len=200,
                 discrete_state_input=True,
                 assets=_transforms.AssetsConfig(
-                    assets_dir="assets/eii_rinse_insert_only_2repo_cam4_448_pool256_nortc_5k_20261216",
+                    assets_dir="assets/eii_rinse_through_insert_2repo_cam4_448_pool256_nortc_5k_20261216",
                     asset_id="trossen",
                 ),
                 language_source="task",
@@ -5433,7 +5433,7 @@ _CONFIGS.append(
         wandb_entity="yonglianglu2",
         policy_metadata={
             "dataset_backend": "parquet",
-            "insert_only": True,
+            "truncate_after_insert": True,
             "task": "insert",
             "mask_padded_actions": False,
             "mask_subtask_boundaries": False,
