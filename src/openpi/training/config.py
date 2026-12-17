@@ -5575,6 +5575,7 @@ _CONFIGS.append(
                     camera_low_position_probability=0.05,
                 ),
                 mistake_only=True,
+                global_task="Twist off the bottle cap",
                 adapt_to_pi=True,
                 use_delta_joint_actions=True,
                 action_dim=32,

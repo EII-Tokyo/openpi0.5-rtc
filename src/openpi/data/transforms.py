@@ -371,7 +371,9 @@ class TokenizePrompt(DataTransformFn):
 
 @dataclasses.dataclass(frozen=True)
 class PromptFromLeRobotTask(DataTransformFn):
-    """Extracts a prompt from the current LeRobot dataset task."""
+    """Use the configured global task or the published dataset task."""
+
+    global_task: str | None = None
 
     def __call__(self, data: DataDict) -> DataDict:
         if "task" not in data:
@@ -379,7 +381,7 @@ class PromptFromLeRobotTask(DataTransformFn):
 
         data = dict(data)
         prompt = data.pop("task")
-        data["prompt"] = prompt
+        data["prompt"] = prompt if self.global_task is None else self.global_task
         return data
 
 
@@ -524,6 +526,7 @@ class AlohaTransformPipeline:
     use_delta_joint_actions: bool = True
     action_dim: int = ALOHA_MODEL_ACTION_DIM
     language_source: Literal["task", "subtask_instruction"] = "task"
+    global_task: str | None = None
     metadata_dropout: DropPromptMetadata | None = None
     norm_stats: dict[str, NormStats] | None = dataclasses.field(init=False, repr=False, compare=False)
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
@@ -531,6 +534,8 @@ class AlohaTransformPipeline:
     def __post_init__(self) -> None:
         if self.mistake_only and (self.long_memory is not None or self.language_source != "task"):
             raise ValueError("Mistake-only conditioning requires the global task without long memory")
+        if self.global_task is not None and (not self.global_task.strip() or self.language_source != "task"):
+            raise ValueError("A configured global task requires a nonempty task and task language source")
         if self.language_source not in ("task", "subtask_instruction"):
             raise ValueError(f"Unsupported language_source: {self.language_source}")
         if self.joint_position_history is not None and self.max_token_len < self.joint_position_history.max_tokens + 128:
@@ -645,7 +650,7 @@ class AlohaTransformPipeline:
             ),
             self.training_repack_transform(include_actions=True),
             *metadata,
-            PromptFromSubtaskInstruction() if self.language_source == "subtask_instruction" else PromptFromLeRobotTask(),
+            PromptFromSubtaskInstruction() if self.language_source == "subtask_instruction" else PromptFromLeRobotTask(self.global_task),
             *self._model_input_transforms(),
         ]
 
@@ -677,7 +682,7 @@ class AlohaTransformPipeline:
                 require_task=True,
             ),
             FilterImages(self.raw_image_keys),
-            PromptFromLeRobotTask(),
+            PromptFromLeRobotTask(self.global_task),
             *self._model_input_transforms(),
         ]
 
