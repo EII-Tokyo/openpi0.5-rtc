@@ -5390,10 +5390,10 @@ _CONFIGS.extend(
 # Episode prefixes through tube insertion, with repeated terminal actions supervised.
 _CONFIGS.append(
     TrainConfig(
-        name='eii_rinse_through_insert_2repo_cam3_224_nortc_5k_20261216',
-        exp_name='f90554a00446415e8938bd5ed00068e8',
+        name='eii_rinse_through_insert_2repo_cam4_224_nortc_5k_20261217',
+        exp_name='d26c71cd58eb4a2f921bdc09547916c7',
         model=pi0_config.Pi0Config(
-            image_keys=("cam_high", "cam_left_wrist", "cam_right_wrist"),
+            image_keys=("cam_high", "cam_low", "cam_left_wrist", "cam_right_wrist"),
             action_horizon=50,
             image_resolution=(224, 224),
             max_token_len=200,
@@ -5409,18 +5409,18 @@ _CONFIGS.append(
             mask_subtask_boundaries=False,
             truncate_after_insert=True,
             transform_pipeline=_transforms.AlohaTransformPipeline(
-                include_low=False,
+                include_low=True,
                 image_resolution=(224, 224),
                 max_token_len=200,
                 discrete_state_input=True,
                 assets=_transforms.AssetsConfig(
-                    assets_dir="assets/eii_rinse_through_insert_2repo_cam3_224_nortc_5k_20261216",
+                    assets_dir="assets/eii_rinse_through_insert_2repo_cam4_224_nortc_5k_20261217",
                     asset_id="trossen",
                 ),
                 language_source="task",
             ),
         ),
-        checkpoint_base_dir="/data/eii-platform/training-users/lyl/runs/f90554a00446415e8938bd5ed00068e8/runs/f90554a00446415e8938bd5ed00068e8/checkpoints",
+        checkpoint_base_dir="/data/eii-platform/training-users/lyl/runs/d26c71cd58eb4a2f921bdc09547916c7/runs/d26c71cd58eb4a2f921bdc09547916c7/checkpoints",
         batch_size=32,
         gradient_accumulation_steps=8,
         num_workers=16,
