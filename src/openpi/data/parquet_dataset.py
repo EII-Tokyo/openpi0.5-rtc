@@ -16,7 +16,7 @@ from openpi.data.action_stage import action_stage_bounds, normalize_mistake
 from openpi.data.merge_return_stages import RETURN_LABELS, merge_return_stages, six_task_stage_labels
 from openpi.data.parquet_schema import MASK_PADDED_ACTIONS, SUBTASK_LAST_50
 from openpi.data.parquet_schema import repo_padding_policy, subtask_bounds, subtask_name, uses_legacy_padding_column
-from openpi.shared.prompt_metadata import normalize_prompt_metadata
+from openpi.shared.prompt_metadata import camera_high_label, normalize_prompt_metadata
 
 
 def read_shards(root, directory, columns=None, *, include_mistakes=False):
@@ -42,11 +42,27 @@ def read_shards(root, directory, columns=None, *, include_mistakes=False):
 
 
 class ParquetRepo:
+    mistake_only = False
+
     def __init__(self, root, repo_id, cameras, *, merge_disposal_return=False, use_action_stage=False,
-                 six_task_catalog=False):
+                 six_task_catalog=False, mistake_only=False, camera_high_type=None):
+        if mistake_only and (merge_disposal_return or use_action_stage or six_task_catalog):
+            raise ValueError("Mistake-only masking is incompatible with subtask stages")
+        self.mistake_only = mistake_only
         self.root = root / repo_id
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
+        self.camera_high_type = ""
+        if mistake_only:
+            published_camera = camera_high_label(info.get("camera_high_type"))
+            selected_camera = camera_high_label(camera_high_type)
+            if published_camera and selected_camera and published_camera != selected_camera:
+                raise ValueError(f"{repo_id}: published and configured camera high types disagree")
+            self.camera_high_type = selected_camera or published_camera
+        self.capture_steps = {}
+        if mistake_only:
+            for capture in info.get("recording_provenance") or ():
+                self.capture_steps.setdefault(capture.get("checkpoint_config"), set()).add(capture.get("checkpoint_step"))
         self.fps = float(info["fps"])
         self.video_path = info.get("video_path")
         self.cameras = tuple(f"observation.images.{name}" for name in cameras)
@@ -55,7 +71,7 @@ class ParquetRepo:
                    "observation.state", "action", SUBTASK_LAST_50]
         if uses_legacy_padding_column(info):
             columns.append(MASK_PADDED_ACTIONS)
-        table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage)
+        table = read_shards(self.root, "data", columns, include_mistakes=use_action_stage or mistake_only)
         self.hf_dataset = {name: table[name].combine_chunks().to_numpy(zero_copy_only=False)
                            for name in ("episode_index", "frame_index", "timestamp", "task_index", "subtask")}
         self.actions = np.asarray(table["action"].to_pylist(), dtype=np.float32)
@@ -95,12 +111,15 @@ class ParquetRepo:
         ) if use_action_stage else 0
         self.action_stages = None
         self.mistakes = None
-        if use_action_stage:
+        if use_action_stage or mistake_only:
             self.mistakes = table["mistake"].to_pylist()
-            if six_task_catalog and not all(self.mistakes):
-                raise ValueError(f"{repo_id}: six-task conditioning requires an explicit mistake on every frame")
-            # The published tail flag describes base subtasks. Compute composite boundaries after validating it.
-            self.action_stages, self.stage_end, _ = action_stage_bounds(episode_ids, self.labels, self.mistakes)
+            if (six_task_catalog or mistake_only) and not all(self.mistakes):
+                raise ValueError(f"{repo_id}: conditioning requires an explicit mistake on every frame")
+            if mistake_only:
+                # Exclusive end of the contiguous mistake label within this episode.
+                self.stage_end, _ = subtask_bounds(episode_ids, self.mistakes)
+            else:
+                self.action_stages, self.stage_end, _ = action_stage_bounds(episode_ids, self.labels, self.mistakes)
         has_subtask = np.asarray(self.labels, dtype=bool)
         next_unlabeled = np.where(has_subtask, len(table), np.arange(len(table)))
         self.next_unlabeled = np.minimum.accumulate(next_unlabeled[::-1])[::-1]
@@ -167,23 +186,44 @@ class ParquetRepo:
         with Image.open(BytesIO(value["bytes"]) if value["bytes"] else self.root / value["path"]) as im:
             return np.asarray(im.convert("RGB"))
 
-    def sample(self, index, horizon, *, mask_subtask_boundaries):
+    def action_masks(self, index, horizon, *, mask_subtask_boundaries):
         rows = self.hf_dataset
         episode_id = int(rows["episode_index"][index])
         episode = self.episodes[episode_id]
         end = episode["dataset_to_index"]
         targets = index + np.arange(horizon)
-        stage_end = int(self.stage_end[index]) if mask_subtask_boundaries else end
+        stage_end = int(self.stage_end[index]) if self.mistake_only or mask_subtask_boundaries else end
         valid, padded = action_loss_mask(
             index, horizon, end, stage_end, mask_padded_actions=self.mask_padding,
         )
-        if self.labels[index] and self.next_unlabeled[index] < end:
+        if not self.mistake_only and self.labels[index] and self.next_unlabeled[index] < end:
             valid &= targets < self.next_unlabeled[index]
+        return valid, padded
+
+    def prompt_operator(self, episode):
+        operator = episode.get("operator") or ""
+        if self.mistake_only and operator == "真机":
+            capture_config = episode.get("checkpoint_config") or ""
+            capture_step = episode.get("checkpoint_step")
+            if capture_step is None and len(steps := self.capture_steps.get(capture_config, set())) == 1:
+                capture_step = next(iter(steps))
+            operator = f"{capture_config} @ {capture_step} steps" if capture_config and capture_step is not None else capture_config
+        return operator
+
+    def sample(self, index, horizon, *, mask_subtask_boundaries):
+        rows = self.hf_dataset
+        episode = self.episodes[int(rows["episode_index"][index])]
+        end = episode["dataset_to_index"]
+        targets = index + np.arange(horizon)
+        valid, padded = self.action_masks(index, horizon, mask_subtask_boundaries=mask_subtask_boundaries)
         result = {key: rows[key][index] for key in ("episode_index", "frame_index", "timestamp", "subtask")}
         result.update(index=index, action=self.actions[np.minimum(targets, end - 1)],
                       action_loss_mask=valid, action_is_pad=padded,
                       task=self.tasks[rows["task_index"][index]],
-                      operator=episode.get("operator") or "", camera_low_position=self.position)
+                      operator=self.prompt_operator(episode), camera_low_position=self.position)
+        if self.mistake_only:
+            result["camera_high_type"] = self.camera_high_type
+            result["mistake"] = self.mistakes[index]
         if self.action_stages is not None:
             result["action_stage"] = self.action_stages[index]
             result["mistake"] = self.mistakes[index]
@@ -198,13 +238,15 @@ class ParquetDataset:
     """Weighted local repo mixture, with deterministic indexing by contiguous ranges."""
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
-                 use_action_stage=False, six_task_catalog=False):
+                 use_action_stage=False, six_task_catalog=False, mistake_only=False,
+                 camera_high_types=None):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
         unique = {
             repo: ParquetRepo(root, repo, cameras, merge_disposal_return=merge_disposal_return,
-                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog)
+                              use_action_stage=use_action_stage, six_task_catalog=six_task_catalog,
+                              mistake_only=mistake_only, camera_high_type=(camera_high_types or {}).get(repo))
             for repo in dict.fromkeys(repo_ids)
         }
         self._datasets = [unique[repo] for repo in repo_ids]

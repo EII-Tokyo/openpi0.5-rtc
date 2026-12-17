@@ -6,8 +6,18 @@ import re
 INFERENCE_SETTINGS_KEY = "aloha_inference_settings"
 INFERENCE_UPDATES_CHANNEL = "aloha_inference_settings_updates"
 METADATA_KEYS = ("operator", "rating", "rating_is_valid", "camera_low_position")
+CAMERA_HIGH_TEXT = {"gopro": "GoPro", "realsense": "RealSense"}
 CAMERA_LOW_TEXT = {"front": "Near side of the workbench", "rear": "Far side of the workbench"}
 _CAMERA_SUFFIX = re.compile(r"(?:, |\n)Camera low: (front|rear|[Nn]ear side of the workbench|[Ff]ar side of the workbench);?$")
+
+
+def camera_high_label(value) -> str:
+    value = _scalar(value)
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or value.strip().lower() not in CAMERA_HIGH_TEXT:
+        raise ValueError(f"Unknown camera high type: {value!r}")
+    return CAMERA_HIGH_TEXT[value.strip().lower()]
 
 
 def camera_low_prompt(prompt: str, camera_low_position=None) -> str:

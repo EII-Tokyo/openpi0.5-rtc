@@ -304,6 +304,7 @@ class TokenizePrompt(DataTransformFn):
     discrete_state_input: bool = False
     joint_position_history: JointPositionHistoryConfig | None = None
     long_memory: LongMemoryConfig | None = None
+    mistake_only: bool = False
 
     def __call__(self, data: DataDict) -> DataDict:
         if (prompt := data.pop("prompt", None)) is None:
@@ -321,7 +322,19 @@ class TokenizePrompt(DataTransformFn):
         data.pop("subtask", None)
         metadata = {key: data.pop(key) for key in ("operator", "rating", "rating_is_valid", "camera_low_position") if key in data}
         memory = data.pop("long_memory", None)
-        if self.long_memory is not None and self.long_memory.task_only:
+        if self.mistake_only:
+            from openpi.data.action_stage import normalize_mistake
+
+            data.pop("current_task", None)
+            data.pop("bottle_description", None)
+            metadata.pop("rating", None)
+            metadata.pop("rating_is_valid", None)
+            metadata["camera_high_type"] = data.pop("camera_high_type", None)
+            mistake = normalize_mistake(data.pop("mistake", False))
+            if not mistake:
+                raise ValueError("Mistake-only conditioning requires an explicit mistake label")
+            metadata["mistake"] = mistake
+        elif self.long_memory is not None and self.long_memory.task_only:
             from openpi.data.action_stage import normalize_mistake
 
             task = data.pop("current_task", "")
@@ -506,6 +519,7 @@ class AlohaTransformPipeline:
     high_camera_mosaic: HighCameraMosaicConfig | None = None
     joint_position_history: JointPositionHistoryConfig | None = None
     long_memory: LongMemoryConfig | None = None
+    mistake_only: bool = False
     adapt_to_pi: bool = True
     use_delta_joint_actions: bool = True
     action_dim: int = ALOHA_MODEL_ACTION_DIM
@@ -515,6 +529,8 @@ class AlohaTransformPipeline:
     norm_stats_error: FileNotFoundError | None = dataclasses.field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        if self.mistake_only and (self.long_memory is not None or self.language_source != "task"):
+            raise ValueError("Mistake-only conditioning requires the global task without long memory")
         if self.language_source not in ("task", "subtask_instruction"):
             raise ValueError(f"Unsupported language_source: {self.language_source}")
         if self.joint_position_history is not None and self.max_token_len < self.joint_position_history.max_tokens + 128:
@@ -580,6 +596,9 @@ class AlohaTransformPipeline:
             structure["current_task"] = "current_task"
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
             structure["mistake"] = "mistake_for_prompt"
+        if self.mistake_only:
+            structure["mistake"] = "mistake"
+            structure["camera_high_type"] = "camera_high_type"
         return RepackTransform(structure, optional_keys=optional_keys)
 
     def _model_input_transforms(self) -> list[DataTransformFn]:
@@ -602,6 +621,7 @@ class AlohaTransformPipeline:
                     discrete_state_input=self.discrete_state_input,
                     joint_position_history=self.joint_position_history,
                     long_memory=self.long_memory,
+                    mistake_only=self.mistake_only,
                 ),
                 PadStatesAndActions(self.action_dim),
             ]

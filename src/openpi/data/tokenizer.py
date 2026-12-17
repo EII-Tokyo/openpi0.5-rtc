@@ -11,7 +11,7 @@ from transformers import AutoProcessor
 
 import openpi.models.utils.fsq_tokenizer as fsq_tokenizer
 import openpi.shared.download as download
-from openpi.shared.prompt_metadata import camera_low_prompt, prompt_metadata_suffix
+from openpi.shared.prompt_metadata import camera_high_label, camera_low_prompt, prompt_metadata_suffix
 
 
 class PaligemmaTokenizer:
@@ -32,6 +32,7 @@ class PaligemmaTokenizer:
         rating=None,
         rating_is_valid=None,
         camera_low_position=None,
+        camera_high_type=None,
         long_memory: str | None = None,
         current_task: str | None = None,
         mistake: str | None = None,
@@ -40,6 +41,8 @@ class PaligemmaTokenizer:
     ) -> tuple[np.ndarray, np.ndarray]:
         cleaned_text = prompt.strip().replace("_", " ").replace("\n", " ")
         cleaned_text = camera_low_prompt(cleaned_text, camera_low_position)
+        if camera_high := camera_high_label(camera_high_type):
+            cleaned_text += f"\nCamera high: {camera_high}"
         cleaned_text += prompt_metadata_suffix(operator, rating, rating_is_valid)
         if long_memory is not None:
             from openpi.shared.long_memory import decode_memory, memory_prompt
@@ -54,7 +57,7 @@ class PaligemmaTokenizer:
             if long_memory is not None:
                 raise ValueError("Current task text and long-memory conditioning are mutually exclusive")
             cleaned_text += "\nCurrent task: " + " ".join(current_task.split()).removesuffix(".")
-        if mistake and (current_task is not None or long_memory is not None):
+        if mistake:
             cleaned_text += "\nMistake: " + " ".join(mistake.split()).removesuffix(".")
         multiline = "\n" in cleaned_text
         if multiline:
@@ -87,8 +90,8 @@ class PaligemmaTokenizer:
                       + self._tokenizer.encode(";\nAction: "))
             if len(tokens) > self._max_len:
                 raise ValueError(f"Joint history prompt needs {len(tokens)} tokens, exceeds {self._max_len}")
-        if (long_memory is not None or current_task is not None) and len(tokens) > self._max_len:
-            raise ValueError(f"Long-memory prompt needs {len(tokens)} tokens, exceeds {self._max_len}; never truncate memory silently")
+        if (long_memory is not None or current_task is not None or mistake) and len(tokens) > self._max_len:
+            raise ValueError(f"Conditioned prompt needs {len(tokens)} tokens, exceeds {self._max_len}")
         tokens_len = len(tokens)
         if tokens_len < self._max_len:
             padding = [False] * (self._max_len - tokens_len)
