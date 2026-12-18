@@ -5390,7 +5390,7 @@ _CONFIGS.append(
     TrainConfig(
         name="eii_twist_cam4_448_pool256_73repo_mistake_only_no_rtc_20k_20261217",
         project_name='openpi',
-        exp_name='56ab0e5d9e9b506499fe0ed06fddc0b5',
+        exp_name='69a2a621502f41b58d8f63e0abfacc75',
         model=pi0_config.Pi0Config(
             image_resolution=(448, 448),
             image_tokens_per_image=256,
@@ -5581,7 +5581,7 @@ _CONFIGS.append(
                 action_dim=32,
             ),
         ),
-        checkpoint_base_dir="/data/eii-platform/training-users/lyl/runs/56ab0e5d9e9b506499fe0ed06fddc0b5/runs/56ab0e5d9e9b506499fe0ed06fddc0b5/checkpoints",
+        checkpoint_base_dir="/data/eii-platform/training-users/lyl/runs/69a2a621502f41b58d8f63e0abfacc75/runs/69a2a621502f41b58d8f63e0abfacc75/checkpoints",
         seed=42,
         batch_size=64,
         gradient_accumulation_steps=4,

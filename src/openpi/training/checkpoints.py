@@ -37,12 +37,16 @@ def initialize_checkpoint_dir(
 
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
+    # Keep pinned staging and bound TensorStore's additional write buffers.
+    # Orbax applies this budget per item and uses incremental OCDBT writes
+    # instead of retaining one unbounded write transaction per item.
+    save_concurrent_gb = 12
     mngr = ocp.CheckpointManager(
         checkpoint_dir,
         item_handlers={
             "assets": CallbackHandler(),
-            "train_state": ocp.PyTreeCheckpointHandler(),
-            "params": ocp.PyTreeCheckpointHandler(),
+            "train_state": ocp.PyTreeCheckpointHandler(save_concurrent_gb=save_concurrent_gb),
+            "params": ocp.PyTreeCheckpointHandler(save_concurrent_gb=save_concurrent_gb),
         },
         options=ocp.CheckpointManagerOptions(
             max_to_keep=1,
