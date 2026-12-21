@@ -258,7 +258,7 @@ class ParquetDataset:
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
                  use_action_stage=False, six_task_catalog=False, mistake_only=False,
                  camera_high_types=None, split_mistake_windows=False, future_video_cache=None, future_video_revisions=None,
-                 defer_cache_open_for_audit=False):
+                 defer_cache_open_for_audit=False, mistake_boundary_review=None):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
@@ -268,6 +268,12 @@ class ParquetDataset:
                               mistake_only=mistake_only, camera_high_type=(camera_high_types or {}).get(repo))
             for repo in dict.fromkeys(repo_ids)
         }
+        if mistake_boundary_review is not None:
+            from openpi.data.reviewed_mistakes import apply_review
+
+            if not split_mistake_windows or not mistake_only:
+                raise ValueError("A reviewed Mistake manifest requires split Mistake windows")
+            apply_review(unique, mistake_boundary_review)
         self._future_video = {}
         self._pending_video = {}
         if future_video_cache is not None:

@@ -34,6 +34,7 @@ class LeRobotAlohaDataConfig:
     use_action_stage: bool = False
     camera_high_types: dict[str, str] | None = None
     split_mistake_windows: bool = False
+    mistake_boundary_review: str | None = None
     future_video_cache: str | None = None
     future_video_revisions: str | None = None
 
@@ -5769,6 +5770,7 @@ _CONFIGS.append(
             ],
             dataset_backend="parquet",
             split_mistake_windows=True,
+            mistake_boundary_review="src/openpi/training/manifests/twist73_manual_grasp_review.json",
             future_video_cache="/data/eii-platform/training-users/lyl/runs/569f46fc9dd14fe0a982c20778729f35/future-video",
             future_video_revisions="src/openpi/training/manifests/eii_twist_cam4_448_pool256_73repo_split_mistake_video_flow_20k_20261221.json",
             use_action_loss_mask=True,

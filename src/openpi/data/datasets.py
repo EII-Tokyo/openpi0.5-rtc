@@ -379,6 +379,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             mistake_only=pipeline.mistake_only,
             camera_high_types=data_config.camera_high_types,
             split_mistake_windows=data_config.split_mistake_windows,
+            mistake_boundary_review=data_config.mistake_boundary_review,
             defer_cache_open_for_audit=defer_cache_open_for_audit,
             future_video_cache=data_config.future_video_cache,
             future_video_revisions=data_config.future_video_revisions,
