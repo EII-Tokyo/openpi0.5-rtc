@@ -1,14 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#171411"/>
-      <stop offset="100%" stop-color="#3d2a1b"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f0c38e"/>
-      <stop offset="100%" stop-color="#9fd0b7"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
-  <path d="M18 48 28.5 16h7L46 48h-7.2l-2.1-6.7H27.2L25 48Zm10.9-12.2h6l-3-9.6z" fill="url(#accent)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+ <defs><linearGradient id="beam" x1="12" y1="6" x2="51" y2="56" gradientUnits="userSpaceOnUse"><stop stop-color="#84ffe1"/><stop offset="1" stop-color="#24baff"/></linearGradient></defs>
+ <path d="M32 1 59 16.5v31L32 63 5 47.5v-31Z" fill="#071923"/>
+ <path d="m32 4 24.5 14v28L32 60 7.5 46V18Z" stroke="url(#beam)" stroke-width="3"/>
+ <path d="M17 22 33 13l15 8-6 4-9-5-16 9zm0 11 16-9 6 3.5L23 37zm0 7 6 3.5 18-10v7L27 48l-4 2-6-3.5z" fill="url(#beam)"/>
+ <path d="m45 29 5-3v14l-5 3z" fill="#e1fcff"/>
 </svg>
