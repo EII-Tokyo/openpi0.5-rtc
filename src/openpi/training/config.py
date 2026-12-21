@@ -5770,7 +5770,7 @@ _CONFIGS.append(
             dataset_backend="parquet",
             split_mistake_windows=True,
             future_video_cache="/data/eii-platform/training-users/lyl/runs/569f46fc9dd14fe0a982c20778729f35/future-video",
-            future_video_revisions="src/openpi/training/manifests/eii_twist_cam4_448_pool256_73repo_stuck5_video_flow_20k_20261221.json",
+            future_video_revisions="src/openpi/training/manifests/eii_twist_cam4_448_pool256_73repo_split_mistake_video_flow_20k_20261221.json",
             use_action_loss_mask=True,
             mask_subtask_boundaries=False,
             camera_high_types={

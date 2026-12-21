@@ -27,7 +27,7 @@ class TinyVideoPolicy:
 
     def llm(self, tokens, *, mask, positions, adarms_cond):
         np.testing.assert_array_equal(mask[0, :51, 51:], False)
-        assert mask[0, 51, 50]
+        assert bool(mask[0, 51, 50]) == getattr(self, "first_latent_valid", True)
         assert adarms_cond[1].shape == (1, 52, 4)
         return (None, jnp.zeros_like(tokens[1])), None
 
@@ -69,3 +69,32 @@ def test_video_loss_weights_valid_tokens_and_preserves_masked_action_loss():
     np.testing.assert_allclose(metrics["video_loss"], expected, rtol=1e-6)
     np.testing.assert_allclose(loss, 0.1 * expected, rtol=1e-6)
     np.testing.assert_array_equal(metrics["action_loss"], 0)
+
+
+def test_split_video_and_action_preserve_original_denominator():
+    import dataclasses
+    model = TinyVideoPolicy()
+    actions = jnp.ones((1, 50, 4))
+    obs = Observation(
+        images={}, image_masks={}, state=jnp.zeros((1, 4)),
+        action_loss_mask=jnp.ones((1, 50), bool),
+        future_video_latents=jnp.ones((1, 1, 2, 1, 1, 4), jnp.float16),
+        future_video_mask=jnp.array([[[True, True]]]),
+    )
+    rng = jax.random.key(23)
+
+    def evaluate(inputs):
+        model.first_latent_valid = bool(inputs.future_video_mask[0, 0, 0])
+        return model.compute_loss_with_metrics(rng, inputs, actions, train=True)
+
+    reference, metrics = evaluate(obs)
+    for n in (1, 20, 49):
+        valid = jnp.arange(50)[None, :] < n
+        parts = [dataclasses.replace(obs, action_loss_mask=mask, future_video_mask=video_mask,
+                                     split_window_scale=jnp.array([2.0]))
+                 for mask, video_mask in ((valid, obs.future_video_mask), (~valid, jnp.zeros((1,1,2),bool)))]
+        first, second = map(evaluate, parts)
+        np.testing.assert_allclose((first[0]+second[0])/2, reference, rtol=1e-6)
+        for key in metrics:
+            np.testing.assert_allclose((first[1][key]+second[1][key])/2, metrics[key], rtol=1e-6)
+        np.testing.assert_array_equal(second[1]['video_loss'], 0)
