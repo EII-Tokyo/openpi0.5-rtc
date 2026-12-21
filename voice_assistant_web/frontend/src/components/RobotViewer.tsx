@@ -31,12 +31,21 @@ export function RobotViewer({
 
     const container = containerRef.current
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0xf6f1e8)
+    const floor = new THREE.GridHelper(2.5, 24, 0xb4c6dd, 0xdce6f4)
+    const armMaterial = new THREE.MeshStandardMaterial({ color: 0x474d57, roughness: 0.82, metalness: 0.04 })
+    const paintArms = (root: THREE.Object3D) => {
+      root.traverse(object => {
+        if (object instanceof THREE.Mesh) object.material = armMaterial
+      })
+    }
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65)
+    keyLight.position.set(-2, 3, 2)
+    scene.add(floor, keyLight, new THREE.HemisphereLight(0xffffff, 0xbac6d6, 1.35))
 
     const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.01, 100)
     camera.position.set(0, 1.02, 1.75)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     renderer.setSize(container.clientWidth, container.clientHeight)
     container.appendChild(renderer.domElement)
 
@@ -47,26 +56,23 @@ export function RobotViewer({
     controls.minDistance = 0.8
     controls.maxDistance = 3.5
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.6))
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8)
-    keyLight.position.set(2, 3, 2)
-    scene.add(keyLight)
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.8)
-    fillLight.position.set(-2, 1, -1)
-    scene.add(fillLight)
-    scene.add(new THREE.GridHelper(2.5, 18, 0x8d7b68, 0xd8c9b5))
-
     const loader = new URDFLoader()
     loader.loadMeshCb = (path: string, manager: any, done: (mesh: any) => void) => {
       const stl = new STLLoader(manager)
+      const attach = (geometry: THREE.BufferGeometry) => {
+        const mesh = new THREE.Mesh(geometry, armMaterial)
+        done(mesh)
+        // The URDF callback assigns the original material before returning.
+        mesh.material = armMaterial
+      }
       stl.load(
         path.trim(),
         (geometry) => {
           geometry.computeVertexNormals()
-          done(new THREE.Mesh(geometry, new THREE.MeshNormalMaterial()))
+          attach(geometry)
         },
         undefined,
-        () => done(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshNormalMaterial())),
+        () => attach(new THREE.BoxGeometry(0.04, 0.04, 0.04)),
       )
     }
 
@@ -81,6 +87,8 @@ export function RobotViewer({
       rightRobot.rotation.x = Math.PI / 2
       scene.add(leftRobot)
       scene.add(rightRobot)
+      paintArms(leftRobot)
+      paintArms(rightRobot)
       leftRobotRef.current = leftRobot
       rightRobotRef.current = rightRobot
       applyArm(DEFAULT_LEFT, DEFAULT_RIGHT)
@@ -126,6 +134,9 @@ export function RobotViewer({
 
     return () => {
       cancelAnimationFrame(frame)
+      floor.dispose()
+
+      armMaterial.dispose()
       resizeObserver.disconnect()
       window.removeEventListener('resize', onResize)
       controls.dispose()
