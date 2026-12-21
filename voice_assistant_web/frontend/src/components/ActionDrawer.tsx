@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { jointLabel, type AppLanguage } from '../i18n'
 
 type Props = {
+  language: AppLanguage
   open: boolean
   onClose: () => void
   latestAction: number[]
@@ -13,8 +15,8 @@ type ActionHistoryPoint = {
 }
 
 const ROBOTS = [
-  ['left', 'Left Action'],
-  ['right', 'Right Action'],
+  ['left', 'Left arm', '左アーム'],
+  ['right', 'Right arm', '右アーム'],
 ] as const
 
 const JOINT_NAMES = ['waist', 'shoulder', 'elbow', 'forearm_roll', 'wrist_angle', 'wrist_rotate', 'gripper']
@@ -23,7 +25,9 @@ const CHART_WIDTH = 640
 const CHART_HEIGHT = 260
 const PLOT = { left: 54, right: 18, top: 20, bottom: 36 }
 
-export function ActionDrawer({ open, onClose, latestAction }: Props) {
+export function ActionDrawer({ open, onClose, latestAction, language }: Props) {
+  const ja = language === 'ja'
+  const actionLabel = ja ? '指令値' : 'Action'
   const [history, setHistory] = useState<ActionHistoryPoint[]>([])
   const [visibleJoints, setVisibleJoints] = useState<Record<string, boolean>>(
     Object.fromEntries(JOINT_NAMES.map((name) => [name, true])),
@@ -61,16 +65,16 @@ export function ActionDrawer({ open, onClose, latestAction }: Props) {
     const yForValue = (value: number) => PLOT.top + (1 - (value - yMin) / yRange) * plotHeight
     const yTicks = [yMax, yMin + yRange * 0.75, yMin + yRange * 0.5, yMin + yRange * 0.25, yMin]
     const xTicks = [
-      { label: '-60s', x: PLOT.left },
-      { label: '-30s', x: PLOT.left + plotWidth / 2 },
-      { label: 'now', x: PLOT.left + plotWidth },
+      { label: ja ? '−60 秒' : '-60s', x: PLOT.left },
+      { label: ja ? '−30 秒' : '-30s', x: PLOT.left + plotWidth / 2 },
+      { label: ja ? '現在' : 'now', x: PLOT.left + plotWidth },
     ]
 
     return (
       <section className="motor-chart-card" key={side}>
         <div className="motor-chart-card-head">
           <h3>{title}</h3>
-          <span>action</span>
+          <span>{actionLabel}</span>
         </div>
         <svg className="motor-axis-chart" viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={title}>
           <rect className="motor-chart-bg" x={PLOT.left} y={PLOT.top} width={plotWidth} height={plotHeight} />
@@ -95,7 +99,7 @@ export function ActionDrawer({ open, onClose, latestAction }: Props) {
           ))}
           <line className="motor-axis-line" x1={PLOT.left} x2={PLOT.left} y1={PLOT.top} y2={CHART_HEIGHT - PLOT.bottom} />
           <text className="motor-axis-title" x={PLOT.left - 8} y={PLOT.top - 6} textAnchor="end">
-            action
+            {actionLabel}
           </text>
           <line
             className="motor-axis-line"
@@ -126,15 +130,14 @@ export function ActionDrawer({ open, onClose, latestAction }: Props) {
 
   return (
     <>
-      {open && <button className="drawer-backdrop" type="button" aria-label="Close action drawer" onClick={onClose} />}
+      {open && <button className="drawer-backdrop" type="button" aria-label={ja ? '動作指令を閉じる' : 'Close action drawer'} onClick={onClose} />}
       <aside className={open ? 'motor-drawer open' : 'motor-drawer'} aria-hidden={!open}>
         <div className="motor-drawer-header">
           <div>
-            <p className="eyebrow">Actions</p>
-            <h2>Policy Action Curves</h2>
+            <h2>{ja ? 'モデルの動作指令' : 'Policy Actions'}</h2>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>
-            Close
+            {ja ? '閉じる' : 'Close'}
           </button>
         </div>
         <div className="motor-legend">
@@ -146,12 +149,12 @@ export function ActionDrawer({ open, onClose, latestAction }: Props) {
                 onChange={(event) => setVisibleJoints((current) => ({ ...current, [name]: event.target.checked }))}
               />
               <i style={{ background: JOINT_COLORS[index] }} />
-              <span>{name}</span>
+              <span>{jointLabel(name, language)}</span>
             </label>
           ))}
         </div>
         <div className="motor-drawer-scroll">
-          {ROBOTS.map(([side, label]) => renderChart(side, label))}
+          {ROBOTS.map(([side, en, japanese]) => renderChart(side, ja ? japanese : en))}
         </div>
       </aside>
     </>
