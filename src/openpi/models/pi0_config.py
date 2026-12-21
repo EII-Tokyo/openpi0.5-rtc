@@ -6,6 +6,8 @@ import jax
 import jax.numpy as jnp
 from typing_extensions import override
 
+from openpi.data.future_video import FutureVideoLayout
+from openpi.data.future_video import video_target_views
 from openpi.models import model as _model
 import openpi.models.gemma as _gemma
 from openpi.shared import array_typing as at
@@ -32,8 +34,22 @@ class Pi0Config(_model.BaseModelConfig):
     image_keys: tuple[str, ...] = ("cam_high", "cam_low", "cam_left_wrist", "cam_right_wrist")
     training_time_rtc: bool = False
     rtc_max_delay: int = 10
+    video_flow_cameras: tuple[str, ...] = ()
+    video_flow_weight: float = 0.1
+    video_flow_layout: FutureVideoLayout = "wan21_separate"
+    video_flow_beta_alpha: float = 2.0
 
     def __post_init__(self):
+        if self.video_flow_cameras:
+            if len(set(self.video_flow_cameras)) != len(self.video_flow_cameras) or not set(
+                self.video_flow_cameras
+            ).issubset(self.image_keys):
+                raise ValueError("Video targets must be unique configured input cameras")
+            video_target_views(self.video_flow_cameras, self.video_flow_layout)
+            if self.video_flow_weight <= 0:
+                raise ValueError("Video flow loss weight must be positive")
+            if not self.video_flow_beta_alpha > 0:
+                raise ValueError("Video flow beta alpha must be positive")
         if self.max_token_len is None:
             object.__setattr__(self, "max_token_len", 200)
         if self.discrete_state_input is None:

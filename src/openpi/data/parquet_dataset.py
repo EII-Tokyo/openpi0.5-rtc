@@ -152,7 +152,7 @@ class ParquetRepo:
     def __len__(self):
         return len(self.actions)
 
-    def _video(self, episode, key, timestamp):
+    def _video_decoder(self, episode, key):
         prefix = f"videos/{key}"
         path = self.root / self.video_path.format(video_key=key, chunk_index=episode[f"{prefix}/chunk_index"],
                                                   file_index=episode[f"{prefix}/file_index"])
@@ -163,6 +163,11 @@ class ParquetRepo:
         self._videos[path] = decoder
         if len(self._videos) > 8:
             self._videos.popitem(last=False)
+        return decoder
+
+    def _video(self, episode, key, timestamp):
+        prefix = f"videos/{key}"
+        decoder = self._video_decoder(episode, key)
         seconds = float(episode[f"{prefix}/from_timestamp"]) + float(timestamp)
         # Query the center of the expected video frame to tolerate float32 timestamp rounding.
         return decoder.get_frame_played_at(seconds + 0.5 / self.fps).data.numpy()
@@ -185,6 +190,20 @@ class ParquetRepo:
         value = table[key][row].as_py()
         with Image.open(BytesIO(value["bytes"]) if value["bytes"] else self.root / value["path"]) as im:
             return np.asarray(im.convert("RGB"))
+
+    def read_camera_frame(self, episode, key, index):
+        if key in self.image_columns:
+            return self._image(episode, key, index)
+        return self._video(episode, key, self.hf_dataset["timestamp"][index])
+
+    def read_camera_frames(self, episode, key, start, stop):
+        """Read a contiguous row range with the same frame-center convention as sample()."""
+        if key in self.image_columns:
+            return np.stack([self._image(episode, key, row) for row in range(start, stop)])
+        offset = float(episode[f"videos/{key}/from_timestamp"]) + 0.5 / self.fps
+        timestamps = self.hf_dataset["timestamp"][start:stop].astype(np.float64) + offset
+        decoder = self._video_decoder(episode, key)
+        return decoder.get_frames_played_at(timestamps.tolist()).data.numpy()
 
     def action_masks(self, index, horizon, *, mask_subtask_boundaries):
         rows = self.hf_dataset
@@ -229,8 +248,7 @@ class ParquetRepo:
             result["mistake"] = self.mistakes[index]
         result["observation.state"] = self.states[index]
         for key in self.cameras:
-            result[key] = (self._image(episode, key, index) if key in self.image_columns
-                           else self._video(episode, key, rows["timestamp"][index]))
+            result[key] = self.read_camera_frame(episode, key, index)
         return result
 
 
@@ -239,7 +257,7 @@ class ParquetDataset:
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
                  use_action_stage=False, six_task_catalog=False, mistake_only=False,
-                 camera_high_types=None):
+                 camera_high_types=None, future_video_cache=None, future_video_revisions=None):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
@@ -249,6 +267,17 @@ class ParquetDataset:
                               mistake_only=mistake_only, camera_high_type=(camera_high_types or {}).get(repo))
             for repo in dict.fromkeys(repo_ids)
         }
+        self._future_video = {}
+        if future_video_cache is not None:
+            from openpi.data.future_video import LatentCache, twist_cache_identity
+
+            revisions = json.loads(Path(future_video_revisions).read_text())
+            if unique.keys() != revisions.keys():
+                raise ValueError("Future video revisions must cover exactly the configured repos")
+            self._future_video = {
+                repo_id: LatentCache(Path(future_video_cache), twist_cache_identity(repo, revisions[repo_id]))
+                for repo_id, repo in unique.items()
+            }
         self._datasets = [unique[repo] for repo in repo_ids]
         self.ends = np.cumsum([len(repo) for repo in self._datasets])
         self.horizon = horizon
@@ -265,5 +294,11 @@ class ParquetDataset:
         local = index - (int(self.ends[repo - 1]) if repo else 0)
         sample = self._datasets[repo].sample(local, self.horizon,
                                               mask_subtask_boundaries=self.mask_subtask_boundaries)
+        if self._future_video:
+            source = self._datasets[repo]
+            cache = self._future_video[source.repo_id]
+            stage_end = int(source.stage_end[local]) if source.mistake_only else None
+            latents, mask = cache.sample(int(sample["episode_index"]), local, target_stop=stage_end)
+            sample.update(future_video_latents=latents, future_video_mask=mask)
         sample["dataset_index"] = repo
         return sample

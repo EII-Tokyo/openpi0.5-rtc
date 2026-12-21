@@ -12,13 +12,16 @@ from openpi.shared import nnx_utils
 
 
 def initialize_accumulator(config, state):
+    losses = {"loss": jnp.array(0.0)}
+    if getattr(config.model, "video_flow_cameras", ()):
+        losses.update(action_loss=jnp.array(0.0), video_loss=jnp.array(0.0))
     return (
-        jnp.array(0.0),
+        losses,
         jax.tree.map(jnp.zeros_like, state.params.filter(config.trainable_filter)),
     )
 
 
-def accumulate_microbatch(config, rng, state, batch, micro_index, loss_sum, grads_sum):
+def accumulate_microbatch(config, rng, state, batch, micro_index, losses_sum, grads_sum):
     """One microbatch only. State/optimizer/EMA are read-only here."""
     model = nnx.merge(state.model_def, state.params)
     model.train()
@@ -33,20 +36,23 @@ def accumulate_microbatch(config, rng, state, batch, micro_index, loss_sum, grad
             jax.random.split(rng, 3)[0], observation, train=True,
             image_resolution=config.model.image_resolution,
         )
-        return jnp.mean(model.compute_loss(rng, observation, actions, train=True))
+        if getattr(config.model, "video_flow_cameras", ()):
+            loss, components = model.compute_loss_with_metrics(rng, observation, actions, train=True)
+            return jnp.mean(loss), components
+        return jnp.mean(model.compute_loss(rng, observation, actions, train=True)), {}
 
-    loss, grads = nnx.value_and_grad(
-        loss_fn, argnums=nnx.DiffState(0, config.trainable_filter)
+    (loss, components), grads = nnx.value_and_grad(
+        loss_fn, argnums=nnx.DiffState(0, config.trainable_filter), has_aux=True,
     )(model, micro_rng, *batch)
     count = config.gradient_accumulation_steps
     # Same order and normalization as the original lax.scan body.
     return (
-        loss_sum + loss / count,
+        jax.tree.map(lambda total, value: total + value / count, losses_sum, {"loss": loss, **components}),
         jax.tree.map(lambda total, g: total + g / count, grads_sum, grads),
     )
 
 
-def apply_accumulated_update(config, state, loss, grads):
+def apply_accumulated_update(config, state, losses, grads):
     """Exactly one optimizer update, step increment and EMA update per GA group."""
     model = nnx.merge(state.model_def, state.params)
     model.train()
@@ -74,7 +80,7 @@ def apply_accumulated_update(config, state, loss, grads):
         ),
     )
     return new_state, {
-        "loss": loss,
+        **losses,
         "grad_norm": optax.global_norm(grads),
         "param_norm": optax.global_norm(kernels),
         "gradient_accumulation_steps": jnp.asarray(config.gradient_accumulation_steps),
@@ -107,7 +113,7 @@ class StreamingAccumulator:
             in_shardings=(replicated_sharding, state_sharding, data_sharding,
                           replicated_sharding, replicated_sharding, grads_sharding),
             out_shardings=(replicated_sharding, grads_sharding),
-            donate_argnums=(4, 5),
+            donate_argnums=(5,),
         )
         self.update = jax.jit(
             lambda state, loss, grads: apply_accumulated_update(config, state, loss, grads),

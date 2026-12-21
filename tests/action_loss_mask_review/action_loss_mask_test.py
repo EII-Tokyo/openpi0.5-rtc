@@ -96,6 +96,9 @@ def loss_fixture(rtc):
     # Invoke the real Pi0.compute_loss with a tiny, deterministic suffix predictor.
     class Tiny:
         action_horizon=50
+        video_flow_cameras=()
+        compute_loss_with_metrics=Pi0.compute_loss_with_metrics
+        compute_loss_components=Pi0.compute_loss_components
         training_time_rtc=rtc
         rtc_max_delay=10
         def embed_prefix(self,obs):return jnp.zeros((1,1,4)),jnp.ones((1,1),bool),jnp.zeros((1,),bool)

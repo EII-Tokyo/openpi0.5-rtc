@@ -84,6 +84,9 @@ class Observation(Generic[ArrayT]):
 
     # Per-action flow-matching supervision mask; True means include loss.
     action_loss_mask: at.Bool[ArrayT, "*b ah"] | None = None
+    # Optional future-video supervision, supplied by the training data loader only.
+    future_video_latents: at.Float[ArrayT, "*b v vt vh vw vc"] | None = None
+    future_video_mask: at.Bool[ArrayT, "*b v vt"] | None = None
 
     @classmethod
     def from_dict(cls, data: at.PyTree[ArrayT]) -> "Observation[ArrayT]":
@@ -104,6 +107,8 @@ class Observation(Generic[ArrayT]):
             token_ar_mask=data.get("token_ar_mask"),
             token_loss_mask=data.get("token_loss_mask"),
             action_loss_mask=data.get("action_loss_mask"),
+            future_video_latents=data.get("future_video_latents"),
+            future_video_mask=data.get("future_video_mask"),
         )
 
     def to_dict(self) -> at.PyTree[ArrayT]:

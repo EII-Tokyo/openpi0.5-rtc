@@ -296,6 +296,12 @@ def main(config: _config.TrainConfig):
         if step % config.log_interval == 0:
             stacked_infos = common_utils.stack_forest(infos)
             reduced_info = jax.device_get(jax.tree.map(jnp.mean, stacked_infos))
+            if "video_loss" in reduced_info:
+                weighted_video_loss = config.model.video_flow_weight * float(reduced_info["video_loss"])
+                total_loss = float(reduced_info["loss"])
+                reduced_info["video_flow_beta_alpha"] = config.model.video_flow_beta_alpha
+                reduced_info["video_loss_weighted"] = weighted_video_loss
+                reduced_info["video_loss_share"] = weighted_video_loss / total_loss if total_loss else 0.0
             reduced_info["data_wait_time"] = float(np.mean(data_wait_times))
             reduced_info["streaming_dispatch_wall_time"] = float(np.mean(train_dispatch_times))
             reduced_info["train_block_time"] = float(np.mean(train_block_times))

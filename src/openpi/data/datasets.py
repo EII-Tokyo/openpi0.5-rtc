@@ -361,6 +361,8 @@ class IterableTransformedDataset(IterableDataset[T_co]):
 
 def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_horizon: int) -> Dataset:
     """Create a dataset for training."""
+    if data_config.future_video_cache is not None and data_config.dataset_backend != "parquet":
+        raise ValueError("Future video targets require the native Parquet dataset")
     if data_config.dataset_backend == "parquet":
         from openpi.data.parquet_dataset import ParquetDataset
         from openpi.data.long_memory import LongMemoryDataset
@@ -375,6 +377,8 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
             use_action_stage=data_config.use_action_stage,
             mistake_only=pipeline.mistake_only,
             camera_high_types=data_config.camera_high_types,
+            future_video_cache=data_config.future_video_cache,
+            future_video_revisions=data_config.future_video_revisions,
             six_task_catalog=bool(pipeline.long_memory and pipeline.long_memory.six_task_catalog),
         )
         train_episodes = None

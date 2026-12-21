@@ -7,6 +7,10 @@ import jax
 import jax.numpy as jnp
 from typing_extensions import override
 
+from openpi.data.future_video import MOSAIC_720
+from openpi.data.future_video import mosaic_feature_mask
+from openpi.data.future_video import video_latent_shape
+from openpi.data.future_video import video_target_views
 from openpi.models import model as _model
 from openpi.models import pi0_config
 import openpi.models.gemma as _gemma
@@ -96,6 +100,18 @@ class Pi0(_model.BaseModel):
         self.time_mlp_out = nnx.Linear(action_expert_config.width, action_expert_config.width, rngs=rngs)
         self.action_out_proj = nnx.Linear(action_expert_config.width, config.action_dim, rngs=rngs)
 
+        self.video_flow_cameras = config.video_flow_cameras
+        self.video_flow_weight = config.video_flow_weight
+        self.video_flow_layout = config.video_flow_layout
+        self.video_flow_beta_alpha = config.video_flow_beta_alpha
+        if self.video_flow_cameras:
+            self.video_latent_shape = video_latent_shape(self.video_flow_layout)
+            self.video_views = video_target_views(self.video_flow_cameras, self.video_flow_layout)
+            width = action_expert_config.width
+            self.video_in_proj = nnx.Linear(self.video_latent_shape[-1], width, rngs=rngs)
+            self.video_out_proj = nnx.Linear(width, self.video_latent_shape[-1], rngs=rngs)
+            self.video_camera_embedding = nnx.Embed(self.video_views, width, rngs=rngs)
+
         # This attribute gets automatically set by model.train() and model.eval().
         self.deterministic = True
 
@@ -159,11 +175,7 @@ class Pi0(_model.BaseModel):
 
         action_tokens = self.action_in_proj(noisy_actions)
         # embed timestep using sine-cosine positional encoding with sensitivity in the range [0, 1]
-        time_emb = posemb_sincos(timestep, self.action_in_proj.out_features, min_period=4e-3, max_period=4.0)
-        time_emb = self.time_mlp_in(time_emb)
-        time_emb = nnx.swish(time_emb)
-        time_emb = self.time_mlp_out(time_emb)
-        time_emb = nnx.swish(time_emb)
+        time_emb = self.embed_flow_time(timestep)
         action_expert_tokens = action_tokens
         adarms_cond = time_emb
         tokens.append(action_expert_tokens)
@@ -175,10 +187,62 @@ class Pi0(_model.BaseModel):
         ar_mask = jnp.array(ar_mask)
         return tokens, input_mask, ar_mask, adarms_cond
 
+    def embed_flow_time(self, time):
+        emb = posemb_sincos(time, self.action_in_proj.out_features, min_period=4e-3, max_period=4.0)
+        return nnx.swish(self.time_mlp_out(nnx.swish(self.time_mlp_in(emb))))
+
+    def embed_future_video(self, observation, rng):
+        latents = observation.future_video_latents
+        valid = observation.future_video_mask
+        if latents is None or valid is None:
+            raise ValueError("Video flow training requires cached latents and a validity mask")
+        if latents.shape[1:] != (self.video_views, *self.video_latent_shape) or valid.shape != latents.shape[:3]:
+            raise ValueError("Video flow targets do not match the configured camera and latent shapes")
+        latents = jax.lax.stop_gradient(latents.astype(jnp.float32))
+        latents = jnp.where(valid[..., None, None, None], latents, 0)
+        noise_rng, time_rng = jax.random.split(rng)
+        noise = jax.random.normal(noise_rng, latents.shape)
+        # Independent, high-noise-biased sampling keeps video denoising reliant on the action context.
+        batch, views, frames, height, width, channels = latents.shape
+        time = jax.random.beta(time_rng, self.video_flow_beta_alpha, 1.0, (batch,)) * 0.999 + 0.001
+        expanded_time = time[:, None, None, None, None, None]
+        noisy = expanded_time * noise + (1 - expanded_time) * latents
+        feature_mask = None
+        if self.video_flow_layout == MOSAIC_720:
+            valid_features = jnp.asarray(mosaic_feature_mask())
+            noisy = jnp.where(valid_features, noisy, 0)
+            feature_mask = jnp.broadcast_to(valid_features, (views, frames, height, width, channels)).reshape(
+                -1, channels
+            )
+        camera_emb = self.video_camera_embedding(jnp.arange(views))[None, :, None, None, None, :]
+        tokens = self.video_in_proj(noisy) + camera_emb
+        token_count = views * frames * height * width
+        mask = jnp.broadcast_to(valid[..., None, None], (batch, views, frames, height, width))
+        return (
+            tokens.reshape(batch, token_count, -1),
+            mask.reshape(batch, token_count),
+            self.embed_flow_time(time),
+            (noise - latents).reshape(batch, token_count, channels),
+            feature_mask,
+        )
+
     @override
     def compute_loss(
         self, rng: at.KeyArrayLike, observation: _model.Observation, actions: _model.Actions, *, train: bool = False
     ) -> at.Float[at.Array, "*b ah"]:
+        loss, _ = self.compute_loss_with_metrics(rng, observation, actions, train=train)
+        return loss
+
+    def compute_loss_with_metrics(self, rng, observation, actions, *, train=False):
+        action_loss, video_loss = self.compute_loss_components(rng, observation, actions, train=train)
+        if video_loss is None:
+            return action_loss, {}
+        return action_loss + self.video_flow_weight * video_loss[:, None], {
+            "action_loss": jnp.mean(action_loss),
+            "video_loss": jnp.mean(video_loss),
+        }
+
+    def compute_loss_components(self, rng, observation, actions, *, train=False):
         batch_shape = actions.shape[:-2]
         _, noise_rng, time_rng = jax.random.split(rng, 3)
         delay_rng = jax.random.fold_in(rng, 0)
@@ -206,14 +270,41 @@ class Pi0(_model.BaseModel):
         # one big forward pass of prefix + suffix at once
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
         suffix_tokens, suffix_mask, suffix_ar_mask, adarms_cond = self.embed_suffix(observation, x_t, timestep)
+        action_count = suffix_tokens.shape[1]
+        video_mask = video_velocity = feature_mask = None
+        if self.video_flow_cameras and train:
+            video_tokens, video_mask, video_cond, video_velocity, feature_mask = self.embed_future_video(
+                observation, jax.random.fold_in(rng, 1)
+            )
+            suffix_tokens = jnp.concatenate([suffix_tokens, video_tokens], axis=1)
+            suffix_mask = jnp.concatenate([suffix_mask, video_mask], axis=1)
+            # Appending a new block allows video -> action attention, but blocks action -> video.
+            suffix_ar_mask = jnp.pad(suffix_ar_mask, (0, video_tokens.shape[1])).at[action_count].set(True)
+            if adarms_cond.ndim == 2:
+                adarms_cond = jnp.broadcast_to(adarms_cond[:, None, :], suffix_tokens[:, :action_count].shape)
+            video_cond = jnp.broadcast_to(video_cond[:, None, :], video_tokens.shape)
+            adarms_cond = jnp.concatenate([adarms_cond, video_cond], axis=1)
         input_mask = jnp.concatenate([prefix_mask, suffix_mask], axis=1)
         ar_mask = jnp.concatenate([prefix_ar_mask, suffix_ar_mask], axis=0)
         attn_mask = make_attn_mask(input_mask, ar_mask)
         positions = jnp.cumsum(input_mask, axis=1) - 1
-        (prefix_out, suffix_out), _ = self.PaliGemma.llm(
+        (_, suffix_out), _ = self.PaliGemma.llm(
             [prefix_tokens, suffix_tokens], mask=attn_mask, positions=positions, adarms_cond=[None, adarms_cond]
         )
-        v_t = self.action_out_proj(suffix_out[:, -self.action_horizon :])
+        v_t = self.action_out_proj(suffix_out[:, action_count - self.action_horizon : action_count])
+
+        video_loss = None
+        if video_velocity is not None:
+            pred = self.video_out_proj(suffix_out[:, action_count:]).astype(jnp.float32)
+            error = jnp.square(pred - video_velocity)
+            if feature_mask is None:
+                per_token = jnp.mean(error, axis=-1)
+                video_loss = jnp.sum(jnp.where(video_mask, per_token, 0), axis=-1)
+                video_loss /= jnp.maximum(jnp.sum(video_mask, axis=-1), 1)
+            else:
+                valid_values = video_mask[..., None] & feature_mask
+                video_loss = jnp.sum(jnp.where(valid_values, error, 0), axis=(-2, -1))
+                video_loss /= jnp.maximum(jnp.sum(valid_values, axis=(-2, -1)), 1)
 
         loss = jnp.mean(jnp.square(v_t - u_t), axis=-1)
         valid = observation.action_loss_mask
@@ -221,15 +312,13 @@ class Pi0(_model.BaseModel):
             raise ValueError("Action loss mask must match the action horizon")
         if rtc_prefix_mask is not None:
             valid = ~rtc_prefix_mask if valid is None else valid & ~rtc_prefix_mask
-        if valid is None:
-            return loss
-
-        loss = jnp.where(valid, loss, 0.0)
-        if observation.action_loss_mask is not None:
-            # The trainer takes mean(loss): normalize over supervised positions only.
-            count = jnp.sum(valid, axis=-1, keepdims=True)
-            loss = loss * (self.action_horizon / jnp.maximum(count, 1))
-        return loss
+        if valid is not None:
+            loss = jnp.where(valid, loss, 0.0)
+            if observation.action_loss_mask is not None:
+                # The trainer takes mean(loss): normalize over supervised positions only.
+                count = jnp.sum(valid, axis=-1, keepdims=True)
+                loss = loss * (self.action_horizon / jnp.maximum(count, 1))
+        return loss, video_loss
 
     @override
     def sample_action_chunk(
