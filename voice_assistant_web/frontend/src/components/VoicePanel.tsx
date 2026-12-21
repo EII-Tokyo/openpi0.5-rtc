@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ExposureControl } from './ExposureControl'
+import { PilotIcon } from './PilotIcon'
 import { AppLanguage, translations } from '../i18n'
 import { apiBase } from '../services/api'
 
 type Props = {
-  mode: string
+  taskMode?: string
+  inferencePrompt: string | null
   language: AppLanguage
   dispatchTask: (taskNumber: string) => Promise<void>
   dispatchError: string
 }
 
-const TASK_NUMBERS = ['1', '2', '3', '4', '5', '6'] as const
+const TASK_GROUPS = [
+  { id: 'tasks', labels: { en: 'Tasks', ja: '作業タスク' }, tasks: ['1', '2'] },
+  { id: 'robot-actions', labels: { en: 'Robot actions', ja: 'ロボット操作' }, tasks: ['3', '4', '6', '5'] },
+] as const
+const TASK_ICONS = { 1: 'cap', 2: 'rinse', 3: 'manual', 4: 'home', 5: 'power', 6: 'demo' } as const
 
 const extensionForAudioType = (mimeType: string) => {
   const normalized = mimeType.split(';', 1)[0].trim().toLowerCase()
@@ -20,14 +27,17 @@ const extensionForAudioType = (mimeType: string) => {
   return 'webm'
 }
 
-export function VoicePanel({ mode, language, dispatchTask, dispatchError }: Props) {
+export function VoicePanel({ taskMode, inferencePrompt, language, dispatchTask, dispatchError }: Props) {
   const t = translations[language]
+  const insertOnly = taskMode === 'insert_only'
+  const unscrewUnavailable = insertOnly || taskMode === 'exp_insert'
+  const insertLabel = language === 'ja' ? '挿入' : 'Insert'
+  // Both tokenizer versions ship in existing checkpoints.
+  const currentTask = insertOnly && inferencePrompt ? insertLabel : inferencePrompt
+    ?.match(/(?:^|\n)Current task:[ \t]*(.*?)(?=[,;][ \t]*State:|;?[ \t]*(?:\r?\n|$))/m)?.[1].trim()
   const [status, setStatus] = useState<'idle' | 'recording' | 'thinking' | 'speaking'>('idle')
   const [errorText, setErrorText] = useState('')
-  const [textCommand, setTextCommand] = useState('')
   const [level, setLevel] = useState(0)
-  const [orbStyle, setOrbStyle] = useState<'pulse' | 'halo' | 'ripple'>('pulse')
-  const [latestExchange, setLatestExchange] = useState<{ transcript: string; reply: string } | null>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -167,10 +177,6 @@ export function VoicePanel({ mode, language, dispatchTask, dispatchError }: Prop
       throw new Error(`HTTP ${response.status}`)
     }
     const payload = await response.json()
-    setLatestExchange({
-      transcript: payload.transcript || '',
-      reply: payload.reply_text || '',
-    })
     if (payload.audio_base64 && payload.audio_mime_type) {
       setStatus('speaking')
       const audio = new Audio(`data:${payload.audio_mime_type};base64,${payload.audio_base64}`)
@@ -183,25 +189,6 @@ export function VoicePanel({ mode, language, dispatchTask, dispatchError }: Prop
       }
     } else {
       setStatus('idle')
-    }
-  }
-
-  const submitTextCommand = async () => {
-    const transcript = textCommand.trim()
-    if (!transcript) return
-    setErrorText('')
-    setStatus('thinking')
-    try {
-      const response = await fetch(`${apiBase}/api/voice/text`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: transcript, language }),
-      })
-      await handleVoiceResponse(response)
-      setTextCommand('')
-    } catch {
-      setStatus('idle')
-      setErrorText(t.requestFailed)
     }
   }
 
@@ -316,92 +303,71 @@ export function VoicePanel({ mode, language, dispatchTask, dispatchError }: Prop
 
   return (
     <section className="panel voice-panel">
-      <div className="panel-header">
-        <div>
-          <h2>{t.voiceTitle}</h2>
-        </div>
-        <div className="voice-toolbar">
-          <div className="voice-style-toggle" aria-label={t.voiceStyleLabel}>
-            <button
-              type="button"
-              className={orbStyle === 'pulse' ? 'active' : ''}
-              onClick={() => setOrbStyle('pulse')}
-            >
-              {t.voiceStylePulse}
-            </button>
-            <button
-              type="button"
-              className={orbStyle === 'halo' ? 'active' : ''}
-              onClick={() => setOrbStyle('halo')}
-            >
-              {t.voiceStyleHalo}
-            </button>
-            <button
-              type="button"
-              className={orbStyle === 'ripple' ? 'active' : ''}
-              onClick={() => setOrbStyle('ripple')}
-            >
-              {t.voiceStyleRipple}
-            </button>
-          </div>
-          <span className="status-pill mode" title={`${t.runtime}: ${mode}`}>{t.runtime}: {mode}</span>
+      <div className="panel-header pilot-controls-heading">
+        <h2>{t.voiceTitle}</h2>
+        <div className="pilot-voice-toolbar">
+          <span className="pilot-voice-status" aria-live="polite">
+            {status === 'idle' ? canRecord ? '' : t.micUnavailable : t[status]}
+          </span>
+          <button
+            className={`voice-orb ${status}`}
+            type="button"
+            onClick={toggleRecording}
+            disabled={!canRecord}
+            title={canRecord ? t.autoSendHint : t.micUnavailable}
+            style={{ ['--voice-level' as string]: String(level) }}
+          >
+            <PilotIcon name={status === 'recording' ? 'stop' : 'mic'} />
+            {status === 'recording' ? t.stop : t.talk}
+          </button>
         </div>
       </div>
+      {errorText && <p className="voice-error" role="alert">{errorText}</p>}
 
-      <div className="voice-console-layout">
-        <div className="voice-orb-wrap">
-        <button
-          className={`voice-orb ${status} ${orbStyle}`}
-          onClick={toggleRecording}
-          disabled={!canRecord}
-          style={{ ['--voice-level' as string]: String(level) }}
-        >
-          {status === 'recording' ? t.stop : t.talk}
-        </button>
-        <p className="voice-status">{t[status]}</p>
-        <p className="voice-hint">{status === 'thinking' ? t.waitingMusic : t.autoSendHint}</p>
-        {errorText ? <p className="voice-error">{errorText}</p> : null}
-        </div>
-        <div className="voice-transcript-panel">
-          <div className="voice-shortcuts">
+      <ExposureControl language={language} />
+
+      <section className="voice-prompt-panel" aria-labelledby="inference-task-heading">
+        <h3 id="inference-task-heading">{language === 'ja' ? '現在のタスク' : 'Current task'}</h3>
+        <p className="inference-prompt-text">
+          {currentTask || (language === 'ja' ? 'タスクの開始待ち' : 'Waiting for task…')}
+        </p>
+      </section>
+
+      <div className="pilot-task-groups">
+        {TASK_GROUPS.map(({ id, labels, tasks }) => {
+          const visible = insertOnly && id === 'tasks' ? (['insert', '1'] as const) : tasks
+          return <section key={id} className="pilot-task-group" aria-label={labels[language]}>
+            <h3>{labels[language]}</h3>
             <div className="task-grid compact">
-              {TASK_NUMBERS.map((taskNumber) => (
-                <button
-                  key={taskNumber}
-                  type="button"
-                  className="task-card compact"
-                  onClick={() => void dispatchTask(taskNumber)}
-                  title={t.taskDescriptions[taskNumber]}
-                >
-                  <span className="task-key">{t.taskKey(taskNumber)}</span>
-                  <strong>{t.taskShortLabels[taskNumber]}</strong>
-                </button>
-              ))}
+              {visible.map(task => {
+                const insert = task === 'insert'
+                const taskNumber = insert ? '1' : task
+                // The runtime interprets task 1 as Insert while an insertion policy is loaded.
+                const disabled = task === '1' && unscrewUnavailable
+                const label = insert ? insertLabel : t.taskShortLabels[taskNumber]
+                return (
+                  <button
+                    key={task}
+                    type="button"
+                    className="task-card compact"
+                    data-task={!disabled ? taskNumber : undefined}
+                    disabled={disabled}
+                    onClick={!disabled ? () => void dispatchTask(taskNumber) : undefined}
+                    title={insert ? insertLabel : t.taskDescriptions[taskNumber]}
+                  >
+                    <span className="pilot-task-symbol"><PilotIcon name={insert ? 'insert' : TASK_ICONS[taskNumber]} /></span>
+                    <span className="pilot-task-label">
+                      <strong>{label}</strong>
+                      {disabled && <small>{t.unscrewUnavailable}</small>}
+                      {task === '6' && <small>{t.teleoperationRequiresLeader}</small>}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
-            {dispatchError ? <p className="voice-error inline-error">{dispatchError}</p> : null}
-          </div>
-          <div className="conversation-card">
-            <div className="conversation-line">
-              <span>{t.you}</span>
-              <p>{latestExchange?.transcript || t.noConversation}</p>
-            </div>
-            <div className="conversation-line reply">
-              <span>{t.aloha}</span>
-              <p>{latestExchange?.reply || t.noReply}</p>
-            </div>
-          </div>
-          <div className="voice-composer">
-            <textarea
-              value={textCommand}
-              onChange={(event) => setTextCommand(event.target.value)}
-              placeholder={t.commandPlaceholder}
-              rows={3}
-            />
-            <button type="button" onClick={() => void submitTextCommand()}>
-              {t.sendCommand}
-            </button>
-          </div>
-        </div>
+          </section>
+        })}
+        {dispatchError && <p className="voice-error inline-error" role="alert">{dispatchError}</p>}
       </div>
     </section>
   )
