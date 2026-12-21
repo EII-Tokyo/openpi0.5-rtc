@@ -202,7 +202,7 @@ button {
 
 .control-rail {
   display: grid;
-  grid-template-rows: minmax(240px, 1fr) minmax(320px, auto);
+  grid-template-rows: minmax(300px, 1fr) auto;
   gap: 18px;
   min-height: 0;
 }
@@ -235,9 +235,11 @@ button {
 
 .camera-panel-header {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
+  overflow-x: auto;
 }
 
 .camera-controls {
@@ -245,8 +247,41 @@ button {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  order: 2;
 }
+
+.camera-controls .ghost-button { padding: 7px 12px; }
+
+.exposure-control {
+  flex: 1 1 0;
+  min-width: 510px;
+  padding: 0;
+  color: #39372f;
+}
+
+.sol-fast-control { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.sol-fast-control small { font-size: 12px; color: #68655f; }
+.sol-fast-control button[aria-checked="true"] { background: #dfebdd; border-color: #6e946b; color: #244a27; }
+
+.exposure-inputs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.exposure-inputs label { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.exposure-auto { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.exposure-auto input { width: 16px; height: 16px; margin: 0; accent-color: #477556; }
+.exposure-inputs input[type="range"]:disabled { opacity: 0.5; cursor: default; }
+.exposure-inputs select { padding: 5px 8px; max-width: 160px; border: 1px solid #c9c5bb; border-radius: 6px; background: white; color: #39372f; }
+.exposure-inputs input[type="range"] { flex: 1 1 130px; min-width: 70px; max-width: 320px; accent-color: #477556; cursor: pointer; padding: 0; }
+.exposure-value { min-width: 53px; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
+.exposure-status { font-size: 12px; color: #52624f; }
+.exposure-control small { display: block; margin-top: 6px; font-size: 11px; line-height: 1.5; color: #65645c; }
+.exposure-control .exposure-error { color: #a72d25; overflow-wrap: anywhere; }
 
 .camera-stage-frame {
   position: relative;
@@ -277,7 +312,7 @@ button {
 }
 
 .camera-feed-canvas {
-  background: #0f0b08;
+  background: transparent;
   width: 100%;
   height: 100%;
   display: block;
@@ -289,36 +324,16 @@ button {
   z-index: 2;
 }
 
-.camera-overlay-chip {
-  display: inline-grid;
-  gap: 4px;
-  max-width: min(260px, 100%);
-  padding: 8px 10px;
-  border-radius: 14px;
-  background: rgba(26, 20, 15, 0.48);
-  border: 1px solid rgba(255, 248, 239, 0.14);
-  backdrop-filter: blur(10px);
+.camera-name-label {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(26, 20, 15, 0.42);
   color: #fff7ec;
-}
-
-.camera-overlay-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.camera-overlay-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 11px;
-  color: rgba(255, 247, 236, 0.82);
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
 }
 
 .camera-stage-overlay {
@@ -663,6 +678,50 @@ button {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+.twin-prompt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.twin-prompt-row > .panel {
+  min-width: 0;
+}
+
+.inference-prompt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inference-prompt-panel h2 {
+  font-size: 18px;
+}
+
+.inference-prompt-text {
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #293b40;
+  user-select: text;
+}
+
+@media (max-width: 720px) {
+  .twin-prompt-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(240px, 1fr) auto;
+  }
+
+  .inference-prompt-text {
+    max-height: 260px;
+  }
+}
+
 .robot-canvas {
   width: 100%;
   height: 100%;
@@ -716,16 +775,31 @@ button {
 }
 
 .conditioning-close {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
   width: 36px;
   height: 36px;
+  padding: 0;
   border: 1px solid #dedfd7;
   border-radius: 50%;
   background: transparent;
   color: #697167;
   cursor: pointer;
-  font-size: 24px;
-  line-height: 1;
+}
+
+.conditioning-close::before,
+.conditioning-close::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 15px;
+  height: 2px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.conditioning-close::after {
+  transform: rotate(-45deg);
 }
 
 .conditioning-description {
@@ -738,6 +812,19 @@ button {
   display: grid;
   gap: 28px;
 }
+
+.conditioning-prompt { min-width: 0; }
+.conditioning-prompt h3 { margin: 0 0 8px; font-size: 15px; }
+.conditioning-prompt-version { margin: 0; overflow-wrap: anywhere; color: #52604e; font-size: 12px; }
+.conditioning-prompt .conditioning-description { margin: 10px 0 12px; line-height: 1.5; }
+.conditioning-prompt-languages { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.conditioning-prompt-languages button { border: 1px solid #d5dccf; border-radius: 8px; padding: 7px 10px; color: #3f503b; background: #fffefa; cursor: pointer; font-size: 12px; }
+.conditioning-prompt-languages button[aria-pressed="true"] { background: #e7f1df; border-color: #9aaf8f; }
+.conditioning-prompt pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.65 ui-monospace, monospace; padding: 12px; border: 1px solid #dde1d7; border-radius: 10px; background: #f4f6ee; }
+.conditioning-prompt-text { max-height: 340px; overflow-y: auto; margin: 0 0 12px; }
+.conditioning-prompt-protocol { font-size: 12px; line-height: 1.6; }
+.conditioning-prompt-protocol summary { cursor: pointer; color: #4b6043; }
+.conditioning-prompt-protocol h4 { margin: 12px 0 4px; }
 
 .conditioning-fieldset {
   min-width: 0;
@@ -1111,7 +1198,7 @@ button {
   }
 
   .control-rail {
-    grid-template-rows: minmax(280px, 1fr) minmax(320px, auto);
+    grid-template-rows: minmax(300px, 1fr) auto;
   }
 }
 
@@ -1414,3 +1501,143 @@ button {
     gap: 8px;
   }
 }
+/* Recording controls reuse the conditioning drawer without changing inference settings. */
+.recording-scores { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.recording-scores .conditioning-score { font-size: 14px; padding-inline: 2px; }
+.recording-error-label { display: flex; align-items: center; gap: 10px; margin-block: 18px; }
+.recording-note { display: grid; gap: 8px; }
+.recording-note textarea { width: 100%; min-height: 80px; border: 1px solid #c4cdbf; border-radius: 12px; padding: 12px; resize: vertical; box-sizing: border-box; }
+.recording-stop { border: 1px solid #af4c3c; color: #873b30; background: #fff0e9; padding: 14px; border-radius: 14px; font-weight: 600; cursor: pointer; }
+.recording-stop:disabled { opacity: .45; cursor: default; }
+.recording-path { display: grid; gap: 10px; font-size: 13px; }
+.recording-path code { overflow-wrap: anywhere; }
+
+/* Compact recording drawer only; leave inference settings and other panels unchanged. */
+.recording-drawer .conditioning-body { gap: 12px; }
+.recording-drawer .conditioning-description { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.recording-drawer > .conditioning-description { margin: 8px 0 12px; }
+.recording-drawer .conditioning-fieldset legend { margin-bottom: 8px; }
+.recording-drawer .conditioning-fieldset > .conditioning-description { margin-bottom: 8px; }
+.recording-drawer .recording-note { gap: 4px; min-width: 0; font-size: 13px; }
+.recording-drawer .recording-folder-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+
+/* Voice, task shortcuts and the actual model prompt share one control panel. */
+.voice-panel {
+  gap: 12px;
+}
+
+.voice-console-layout {
+  grid-template-columns: minmax(120px, 0.8fr) minmax(170px, 1fr) minmax(210px, 1.25fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.voice-orb {
+  width: min(160px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  font-size: 18px;
+}
+
+.voice-orb-wrap {
+  gap: 6px;
+}
+
+.voice-hint {
+  font-size: 10px;
+}
+
+.voice-transcript-panel {
+  display: grid;
+  grid-template-rows: auto;
+  align-content: center;
+}
+
+.voice-shortcuts .task-grid.compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.voice-prompt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 260px;
+  padding-left: 16px;
+  border-left: 1px solid rgba(54, 45, 37, 0.12);
+}
+
+.voice-prompt-panel h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.voice-prompt-panel .inference-prompt-text {
+  max-height: 340px;
+}
+
+@media (max-width: 720px) {
+  .voice-console-layout {
+    grid-template-columns: 120px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .voice-prompt-panel {
+    grid-column: 1 / -1;
+    min-height: 0;
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid rgba(54, 45, 37, 0.12);
+  }
+}
+.recording-drawer .recording-folder-row + .recording-folder-row { margin-top: 10px; }
+.recording-drawer .recording-folder-row input,
+.recording-drawer .recording-folder-row select { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; border: 1px solid #c4cdbf; border-radius: 8px; padding: 6px 8px; background: #fff; color: inherit; font: inherit; }
+.recording-drawer .recording-folder-row button { min-height: 36px; padding: 6px 10px; border: 1px solid #c4cdbf; border-radius: 8px; background: #f0f4ed; color: #355640; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.recording-drawer .recording-folder-row button:disabled { opacity: .5; cursor: default; }
+.recording-drawer .conditioning-active { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.recording-drawer .recording-error-label { margin-block: 10px; font-size: 13px; }
+.recording-drawer .recording-note textarea { min-height: 60px; padding: 8px; border-radius: 8px; }
+.recording-drawer .conditioning-score { padding-block: 10px; min-height: 0; }
+.recording-drawer .conditioning-save,
+.recording-drawer .recording-stop { padding: 10px 12px; border-radius: 10px; }
+.recording-drawer .recording-path { gap: 4px; }
+.recording-drawer .conditioning-body > a { font-size: 13px; color: #355640; }
+.recording-drawer .conditioning-body > p[role] { margin: 0; }
+
+
+/* Compact camera toolbar: balanced control and readout sizes. */
+.camera-panel-header { gap: 16px; padding: 2px 0; }
+.exposure-control { min-width: 0; }
+.exposure-inputs { gap: 10px; }
+.exposure-inputs > label:first-child { font-size: 11px; color: #787265; font-weight: 600; }
+.exposure-inputs select { width: 128px; max-width: 128px; font-size: 12px; padding: 6px 8px; border-radius: 8px; }
+.exposure-inputs .exposure-auto { font-size: 12px; gap: 6px; }
+.exposure-inputs input[type="range"] { flex: 1 1 100px; min-width: 65px; max-width: 160px; }
+.exposure-value { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
+.exposure-reading { display: inline-flex; align-items: center; gap: 5px; padding: 6px 7px; border: 1px solid #e6e0d6; background: #f4f1e9; border-radius: 7px; }
+.exposure-camera-name { font-size: 10px; color: #817867; font-weight: 600; }
+.exposure-reading strong { font-weight: 600; font-size: 11px; }
+.camera-controls .ghost-button { padding: 7px 11px; font-size: 12px; }
+@media(max-width: 900px) { .exposure-control { min-width: 580px; } }
+
+.runtime-parameters-drawer { width: min(660px, 96vw); }
+.runtime-parameters-meta { margin: 12px 0 20px; color: #5c5148; font-size: .85rem; }
+.runtime-parameters-meta p { margin: 3px 0; }
+.runtime-parameters-section { margin-bottom: 20px; }
+.runtime-parameters-section h3 { margin: 0 0 8px; font-size: .95rem; }
+.runtime-parameters-section dl { margin: 0; }
+.runtime-parameters-section dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid #e8dfd5;
+}
+.runtime-parameters-section dt, .runtime-parameters-section dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+  font-size: .78rem;
+}
+.runtime-parameters-section dt { color: #65574c; }
