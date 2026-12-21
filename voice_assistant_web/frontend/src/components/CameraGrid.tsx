@@ -12,29 +12,20 @@ const CAMERAS = [
 type Props = {
   cameraStatus: Record<string, boolean>
   cameraTimestamps: Record<string, number | null>
+  cameraFrames: Record<string, string>
   language: AppLanguage
   currentTask: string | null
   cameraView: 'focus' | 'quad'
-  onCameraViewChange: (view: 'focus' | 'quad') => void
 }
 
 type FrameStats = { width: number; height: number; received: number; fps: number; ageMs: number | null; decodeMs: number; p50: number | null; p95: number | null }
 type Sample = { times: number[]; ages: number[]; decodes: number[]; received: number; width: number; height: number }
 const quantile = (values: number[], q: number) => values.length ? [...values].sort((a,b) => a-b)[Math.floor((values.length-1)*q)] : null
 
-function formatCameraAge(timestamp: number | null | undefined) {
-  if (!timestamp) return 'N/A'
-  const age = Math.max(0, Date.now() / 1000 - timestamp)
-  return `${age.toFixed(age < 1 ? 2 : 1)}s`
-}
-
 export function CameraGrid({
-  cameraStatus,
-  cameraTimestamps,
   language,
-  currentTask,
   cameraView,
-  onCameraViewChange,
+  cameraFrames,
 }: Props) {
   const t = translations[language]
   const canvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({})
@@ -42,7 +33,15 @@ export function CameraGrid({
   const secondaryCameras = CAMERAS.filter((camera) => camera.key !== primaryCamera)
 
   const [stats, setStats] = useState<Record<string, FrameStats>>({})
-  const [previewError, setPreviewError] = useState('Connecting lossless PNG preview…')
+  const [previewStatus, setPreviewStatus] = useState<'connecting' | 'reconnecting' | 'error' | null>('connecting')
+  const [previewDetail, setPreviewDetail] = useState('')
+  const [lastJpegArrival, setLastJpegArrival] = useState(0)
+  const [jpegActive, setJpegActive] = useState(false)
+  const previewText = {
+    connecting: language === 'ja' ? 'カメラ映像に接続中…' : 'Connecting lossless PNG preview…',
+    reconnecting: language === 'ja' ? 'カメラ映像に再接続中…' : 'PNG preview reconnecting…',
+    error: language === 'ja' ? 'カメラ映像を表示できません。' : 'Could not display the camera preview.',
+  }
   useEffect(() => {
     let active = true
     let socket: WebSocket | null = null
@@ -105,11 +104,18 @@ export function CameraGrid({
           await Promise.all(draws)
           if (active && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({type:'ack',sequence:header.sequence}))
-            setPreviewError('')
+            setPreviewStatus(null)
+            setPreviewDetail('')
           }
-        } catch (error) { if (active) setPreviewError(String(error));ws.close() }
+        } catch (error) {
+          if (active) {
+            setPreviewDetail(String(error))
+            setPreviewStatus('error')
+          }
+          ws.close()
+        }
       }
-      ws.onclose = () => { if (active) { setPreviewError('PNG preview reconnecting…');retry=window.setTimeout(connect,1000) } }
+      ws.onclose = () => { if (active) { setPreviewStatus('reconnecting');retry=window.setTimeout(connect,1000) } }
       ws.onerror = () => ws.close()
     }
     void calibrate();connect()
@@ -128,59 +134,60 @@ export function CameraGrid({
     return () => { active=false;window.clearInterval(timer);window.clearInterval(clockTimer);window.clearTimeout(retry);socket?.close() }
   }, [])
 
+  // Earlier runtime branches carry JPEG previews in the realtime state socket.
+  useEffect(() => {
+    if (!previewStatus || !cameraFrames) return
+    const frames = Object.entries(cameraFrames).filter(([name, jpeg]) => canvasRefs.current[name] && jpeg)
+    if (!frames.length) return
+    setLastJpegArrival(Date.now())
+    setJpegActive(true)
+    let active = true
+    for (const [name, jpeg] of frames) {
+      const image = new Image()
+      image.onload = () => {
+        const canvas = canvasRefs.current[name]
+        if (!active || !canvas) return
+        if (canvas.width !== image.naturalWidth) canvas.width = image.naturalWidth
+        if (canvas.height !== image.naturalHeight) canvas.height = image.naturalHeight
+        canvas.getContext('2d')?.drawImage(image, 0, 0)
+      }
+      image.src = `data:image/jpeg;base64,${jpeg}`
+    }
+    return () => { active = false }
+  }, [cameraFrames, cameraView, previewStatus])
+
+  useEffect(() => {
+    if (!jpegActive) return
+    const timer = window.setTimeout(() => setJpegActive(false), Math.max(0, 2000 - (Date.now() - lastJpegArrival)))
+    return () => window.clearTimeout(timer)
+  }, [jpegActive, lastJpegArrival])
+
+  const showingJpeg = previewStatus !== null && jpegActive
+
   const bindCanvas = (name: string) => (element: HTMLCanvasElement | null) => {
     canvasRefs.current[name] = element
   }
 
-  const renderOverlay = (cameraKey: (typeof CAMERAS)[number]['key'], label: string) => (
-    <div className="camera-overlay-chip">
-      <div className="camera-overlay-head">
-        <span>{label}</span>
-        <span className={cameraStatus[cameraKey] ? 'dot live' : 'dot offline'} />
-      </div>
-      <div className="camera-overlay-meta">
-        <span>{cameraStatus[cameraKey] ? t.live : t.offline}</span>
-        <span>{stats[cameraKey] ? 'Lossless' : formatCameraAge(cameraTimestamps[cameraKey])}</span>
-        <span>PNG 640×480 · {stats[cameraKey]?.fps.toFixed(1) ?? '—'} fps</span>
-        <span title="Approximate web-backend frame receipt to canvas draw, clock-aligned">{stats[cameraKey]?.ageMs != null ? `~${Math.round(stats[cameraKey].ageMs!)} ms` : '— ms'}</span>
-      </div>
-    </div>
+  const renderOverlay = (label: string) => (
+    <span className="camera-name-label">{label}</span>
   )
 
   return (
     <section className={`stage-panel ${cameraView === 'quad' ? 'quad-mode' : 'focus-mode'}`}>
       <article className="hero-camera">
-        <div className="camera-panel-header">
-          {previewError && <small role="status">{previewError}</small>}
-          <div className="camera-controls">
-            <button
-              type="button"
-              className={`ghost-button ${cameraView === 'focus' ? 'active' : ''}`}
-              onClick={() => onCameraViewChange('focus')}
-            >
-              {t.cameraFocus}
-            </button>
-            <button
-              type="button"
-              className={`ghost-button ${cameraView === 'quad' ? 'active' : ''}`}
-              onClick={() => onCameraViewChange('quad')}
-            >
-              {t.cameraQuad}
-            </button>
-          </div>
-        </div>
+        {previewStatus && !showingJpeg && <small className="camera-preview-status" role="status" title={previewDetail || undefined}>{previewText[previewStatus]}</small>}
 
         {cameraView === 'focus' ? (
           <div className="camera-stage-frame">
-            <canvas ref={bindCanvas(primaryCamera)} className="camera-feed-canvas" aria-label={t.high} data-preview-codec="png" data-preview-fps={stats[primaryCamera]?.fps} data-preview-p50-ms={stats[primaryCamera]?.p50} data-preview-p95-ms={stats[primaryCamera]?.p95} data-preview-decode-ms={stats[primaryCamera]?.decodeMs} />
-            <div className="camera-frame-top">{renderOverlay(primaryCamera, t.high)}</div>
+            <canvas ref={bindCanvas(primaryCamera)} className="camera-feed-canvas" aria-label={t.high} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[primaryCamera]?.fps} data-preview-p50-ms={stats[primaryCamera]?.p50} data-preview-p95-ms={stats[primaryCamera]?.p95} data-preview-decode-ms={stats[primaryCamera]?.decodeMs} />
+            <div className="camera-frame-top">{renderOverlay(t.high)}</div>
           </div>
         ) : (
           <div className="camera-grid">
             {CAMERAS.map((camera) => (
               <article key={camera.key} className="mini-camera-card quad-camera-card">
-                <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec="png" data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
-                <div className="camera-frame-top">{renderOverlay(camera.key, t[camera.labelKey])}</div>
+                <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
+                <div className="camera-frame-top">{renderOverlay(t[camera.labelKey])}</div>
               </article>
             ))}
           </div>
@@ -191,8 +198,8 @@ export function CameraGrid({
         <div className="camera-strip">
           {secondaryCameras.map((camera) => (
             <article key={camera.key} className="mini-camera-card">
-              <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec="png" data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
-              <div className="camera-frame-top">{renderOverlay(camera.key, t[camera.labelKey])}</div>
+              <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
+              <div className="camera-frame-top">{renderOverlay(t[camera.labelKey])}</div>
             </article>
           ))}
         </div>

@@ -4,7 +4,7 @@ import { apiBase } from './services/api'
 type Parameters = Record<string, unknown>
 type Snapshot = {
   captured_at: string
-  runtime_started_at: string
+  runtime_started_at: string | null
   server_started_at: string | null
   runtime: Parameters
   policy_server: Parameters
@@ -18,6 +18,33 @@ type SolStatus = {
   request_interval_seconds?: number
   request_schedule?: string
   prompt_contract?: { reply_expiry?: number | null }
+}
+
+const japaneseParameterLabels: Record<string, string> = {
+  config_name: '学習設定名',
+  checkpoint_step: 'チェックポイントのステップ',
+  source_checkpoint_step: '元のチェックポイントのステップ',
+  camera_keys: '入力カメラ',
+  image_resolution: '入力画像の解像度',
+  num_frames: '入力フレーム数',
+  stride_seconds: 'フレーム間隔（秒）',
+  mosaic: 'モザイク入力',
+  adapt_to_pi: 'π 用の入力変換',
+  action_horizon: '予測する動作ステップ数',
+  action_dim: '動作の次元数',
+  joint_position_history: '関節位置の履歴',
+  camera_high_source: '上部カメラの映像ソース',
+  training_time_rtc: '学習時の RTC',
+  enabled: '有効',
+  request_interval_seconds: 'リクエスト間隔（秒）',
+  reply_expiry_seconds: '応答の有効期限（秒）',
+  request_schedule: 'リクエストの送信方法',
+  status: '状態',
+  container: 'コンテナー',
+  command: '起動コマンド',
+  host: 'ホスト',
+  port: 'ポート',
+  training_commit: '学習時のコミット',
 }
 
 function valueText(value: unknown) {
@@ -36,7 +63,7 @@ export function RuntimeParametersDrawer({ open, onClose, language }: {
   const [liveSol, setLiveSol] = useState<SolStatus | null>(null)
   const [error, setError] = useState(false)
   const ja = language === 'ja'
-  const title = ja ? '起動パラメーター' : 'Runtime parameters'
+  const title = ja ? '起動設定' : 'Parameters'
 
   useEffect(() => {
     const element = dialog.current
@@ -52,7 +79,8 @@ export function RuntimeParametersDrawer({ open, onClose, language }: {
     setError(false)
     const read = async (url: string) => {
       const response = await fetch(url, { signal: controller.signal, cache: 'no-store' })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
+        throw new Error(`Snapshot or status unavailable (HTTP ${response.status})`)
       return response.json()
     }
     let timer: number | undefined
@@ -90,9 +118,9 @@ export function RuntimeParametersDrawer({ open, onClose, language }: {
     } : {}),
   }
   const sections: [string, Parameters][] = snapshot && sol ? [
-    [ja ? 'モデルとカメラ' : 'Checkpoint and cameras', snapshot.checkpoint],
+    [ja ? 'モデルと入力カメラ' : 'Checkpoint and cameras', snapshot.checkpoint],
     ['Sol', sol],
-    ['Runtime', snapshot.runtime],
+    [ja ? 'ランタイム' : 'Runtime', snapshot.runtime],
     [ja ? '推論サーバー' : 'Policy server', snapshot.policy_server],
     [ja ? '実行時の環境変数' : 'Runtime environment', snapshot.runtime_environment],
     ...(snapshot.code ? [[ja ? 'コード' : 'Code checkouts', snapshot.code] as [string, Parameters]] : []),
@@ -115,15 +143,15 @@ export function RuntimeParametersDrawer({ open, onClose, language }: {
       <div className="motor-drawer-header">
         <h2 id="runtime-parameters-title">{title}</h2>
         <button className="conditioning-close" type="button" aria-label={ja ? '閉じる' : 'Close runtime parameters'}
-          onClick={onClose}>×</button>
+          onClick={onClose} />
       </div>
-      {error && <p role="alert">{ja ? '起動パラメーターを読み込めませんでした。' : 'No runtime startup snapshot available.'}</p>}
-      {!snapshot && !error && <p role="status">{ja ? '読み込み中…' : 'Loading runtime parameters…'}</p>}
+      {error && <p role="alert">{ja ? '起動時の設定を読み込めませんでした。' : 'No runtime startup snapshot available.'}</p>}
+      {!snapshot && !error && <p role="status">{ja ? '読み込み中…' : 'Loading…'}</p>}
       {snapshot && <>
         <div className="runtime-parameters-meta">
-          <p>{ja ? 'Runtime 起動' : 'Runtime started'} · {launchTime(snapshot.runtime_started_at)} JST</p>
-          {snapshot.server_started_at && <p>{ja ? '推論サーバー起動' : 'Policy server started'} · {launchTime(snapshot.server_started_at)} JST</p>}
-          <p>{ja ? '取得時刻' : 'Snapshot captured'} · {launchTime(snapshot.captured_at)} JST</p>
+          <p>{ja ? 'ランタイム起動時刻' : 'Runtime started'} · {snapshot.runtime_started_at ? launchTime(snapshot.runtime_started_at) + ' JST' : (ja ? '未起動' : 'Not started')}</p>
+          {snapshot.server_started_at && <p>{ja ? '推論サーバー起動時刻' : 'Policy server started'} · {launchTime(snapshot.server_started_at)} JST</p>}
+          <p>{ja ? '取得時刻' : 'Captured'} · {launchTime(snapshot.captured_at)} JST</p>
         </div>
         {stale && <p role="alert">{ja ? '現在のチェックポイントと起動時の記録が異なります。' : 'The live checkpoint differs from this startup snapshot.'}</p>}
         {sections.map(([heading, values]) => (
@@ -131,7 +159,10 @@ export function RuntimeParametersDrawer({ open, onClose, language }: {
             <h3>{heading}</h3>
             <dl>
               {Object.entries(values).map(([key, value]) => (
-                <div key={key}><dt>{key}</dt><dd>{valueText(value)}</dd></div>
+                <div key={key}>
+                  <dt title={ja ? key : undefined}>{ja ? japaneseParameterLabels[key] ?? key : key}</dt>
+                  <dd>{ja && typeof value === 'boolean' ? value ? 'はい' : 'いいえ' : valueText(value)}</dd>
+                </div>
               ))}
             </dl>
           </section>

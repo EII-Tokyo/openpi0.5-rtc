@@ -1,7 +1,52 @@
 .inference-settings-drawer.inference-monitor-drawer { width: min(760px, 100vw); }
+.inference-settings-drawer.inference-monitor-drawer.is-recording-review { width: min(1320px, 100vw); }
 .inference-monitor-views { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 20px; }
-.inference-monitor-views button[aria-pressed="true"] { background: #e7f1df; border-color: #9aaf8f; color: #3f503b; }
-.inference-monitor-drawer .conditioning-prompt { margin-top: 20px; }
-.inference-monitor-drawer .conditioning-prompt > summary { cursor: pointer; font-size: 15px; font-weight: 600; }
+.inference-monitor-views button[aria-pressed="true"] { background: var(--pilot-selected); border-color: var(--pilot-selected-border); color: var(--pilot-primary); }
+.inference-monitor-drawer .conditioning-prompt-version { margin-bottom: 12px; }
 .inference-monitor-drawer .high-level-low-prompt { border-top: 1px solid #ded8cd; margin-top: 18px; padding-top: 16px; }
 .inference-monitor-drawer .high-level-low-prompt pre { margin: 0; padding: 12px; max-height: 340px; overflow: auto; background: #f0eee7; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.mistake-conditioning {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.mistake-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.mistake-shortcuts button[aria-pressed="true"] {
+  border-color: var(--pilot-selected-border);
+  color: var(--pilot-primary);
+}
+
+.mistake-conditioning :is(input, select),
+.conditioning-capture-operator select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #8c91995c;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.mistake-selection p {
+  margin: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.conditioning-capture-operator {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  margin-top: 1rem;
+}
+
+.conditioning-capture-operator small {
+  overflow-wrap: anywhere;
+}
