@@ -1,0 +1,198 @@
+.value-monitor-panel {
+  color: inherit;
+  padding: 12px 0;
+}
+
+.value-monitor-panel p {
+  margin: 0 0 12px;
+}
+
+.value-monitor-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.value-monitor-status span {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.48;
+}
+
+.value-monitor-status .is-live {
+  background: var(--pilot-primary);
+  opacity: 1;
+}
+
+.value-monitor-figure {
+  position: relative;
+  margin: 0 0 16px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px;
+}
+
+.value-monitor-chart {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+
+.value-monitor-chart text,
+.value-chart-inspection {
+  fill: currentColor;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-chart-grid line {
+  stroke: currentColor;
+  opacity: 0.13;
+  vector-effect: non-scaling-stroke;
+}
+
+.value-chart-grid text,
+.value-chart-empty {
+  opacity: 0.7;
+}
+
+.value-chart-series {
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+
+.value-chart-point {
+  fill: currentColor;
+}
+
+.value-chart-quote,
+.value-chart-cursor {
+  color: var(--pilot-muted);
+}
+
+.value-chart-quote:is(.is-live,.is-playhead) {
+  color: var(--pilot-primary);
+}
+
+.value-chart-replay-hover {
+  stroke: currentColor;
+  opacity: 0.25;
+}
+
+.value-chart-quote line,
+.value-chart-cursor line {
+  stroke: currentColor;
+  stroke-width: 1px;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.value-chart-quote circle,
+.value-chart-quote rect,
+.value-chart-cursor circle,
+.value-chart-cursor rect {
+  fill: currentColor;
+}
+
+.value-chart-quote text,
+.value-chart-cursor text {
+  fill: white;
+}
+
+.value-chart-inspection {
+  position: absolute;
+  top: 5px;
+  left: 12%;
+  display: flex;
+  gap: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: Canvas;
+  color: CanvasText;
+  pointer-events: none;
+}
+
+.value-monitor-metrics {
+  display: grid;
+  gap: 8px 16px;
+  grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+  margin: 0 0 10px;
+}
+
+.value-monitor-metrics dt,
+.value-monitor-benchmark {
+  font-size: 0.875rem;
+}
+
+.value-monitor-metrics dd {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 0;
+}
+
+@media (max-width: 520px) {
+  .value-monitor-chart text {
+    font-size: 15px;
+  }
+  .value-chart-quote text,
+  .value-chart-cursor text {
+    font-size: 13px;
+  }
+}
+
+.value-replay-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.value-replay-toolbar button[aria-pressed='true'] {
+  border-color: var(--pilot-selected-border);
+  color: var(--pilot-primary);
+}
+
+.value-replay label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.value-replay input[type='range'] {
+  width: 100%;
+  margin: 0 0 12px;
+}
+
+.value-replay-views {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.value-replay-views figure {
+  position: relative;
+  margin: 0;
+}
+
+.value-replay-views img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.value-replay-views figcaption {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  color: white;
+  background: color-mix(in srgb, var(--pilot-dark) 74%, transparent);
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 0.83rem;
+}
