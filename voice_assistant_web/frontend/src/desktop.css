@@ -1,0 +1,128 @@
+@media (min-width:901px) {
+  :root {
+    --ink:#111; --muted:#616469; --edge:#e7e7e7; --soft:#f5f5f5;
+    color:var(--ink); background:white; color-scheme:light;
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  body {background:white;overflow:auto}
+  .app-shell {padding:0 clamp(14px,1.25vw,28px) 26px;gap:20px;min-height:740px;height:100dvh;overflow:visible;max-width:none;margin:0}
+  .app-header {margin:0;padding:20px 0;background:white;border:0;border-bottom:1px solid var(--edge);box-shadow:none}
+  .header-actions {flex:1;gap:6px}
+  .header-actions .status-pill.mode {margin-right:auto}
+  .app-shell :is(.ghost-button,.language-switch,.status-pill) {background:var(--soft);border:0;
+    color:var(--ink);padding:9px 14px;font-size:14px;font-weight:500;border-radius:99px;gap:6px;backdrop-filter:none;line-height:1.3}
+  .app-header .ghost-button {background:transparent}
+  .app-shell button {transition:background-color .16s,color .16s}
+  .app-shell button:focus-visible,.app-shell select:focus-visible {outline:2px solid #2679d7;outline-offset:2px}
+  .app-shell .ghost-button:hover,.app-shell .ghost-button[aria-expanded=true] {background:#eee}
+  .app-shell .status-pill {font-size:12px;min-height:28px;padding:5px 10px;color:#555;text-transform:capitalize}
+  .app-shell .live {color:#116741;background:transparent}
+  .app-shell .live::before {content:'';width:7px;height:7px;border-radius:50%;background:#16a56a}
+  .app-shell .offline {color:#b62626;background:#fff1ef}
+  .language-switch span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .language-switch select {color:var(--ink);background:transparent}
+  .app-shell .layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(410px,1fr);gap:clamp(20px,1.8vw,36px);min-width:0;overflow:visible}
+  .app-shell .control-rail {grid-template-rows:minmax(190px,1fr) auto;gap:24px;min-width:0}
+  .stage-panel {min-width:0;gap:12px;grid-template-rows:minmax(0,1fr) clamp(115px,20vh,260px)}
+  .stage-panel.quad-mode {grid-template-rows:minmax(0,1fr)}
+  .panel,.hero-camera,.mini-camera-card {background:white;border:0;box-shadow:none;border-radius:0;backdrop-filter:none;min-width:0}
+  .hero-camera,.panel {padding:0;gap:16px}
+  /* Fit the frame itself to 640x480 so labels follow the visible image. */
+  .camera-grid,.camera-strip,.stage-panel .camera-stage-frame {
+    container-type:size;gap:12px;justify-items:center;align-items:start;
+  }
+  .stage-panel .camera-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));
+  }
+  .stage-panel .camera-grid .mini-camera-card {
+    width:min(100%,calc((100cqh - 12px) * 2 / 3));height:auto;aspect-ratio:4/3;
+  }
+  .camera-grid .mini-camera-card:nth-child(odd) {justify-self:end}
+  .camera-grid .mini-camera-card:nth-child(even) {justify-self:start}
+  .camera-grid .mini-camera-card:nth-child(-n+2) {align-self:end}
+  .stage-panel .camera-strip {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stage-panel .camera-strip .mini-camera-card {
+    width:min(100%,calc(100cqh * 4 / 3));height:auto;aspect-ratio:4/3;
+  }
+  .camera-strip .mini-camera-card:first-child {justify-self:end}
+  .camera-strip .mini-camera-card:last-child {justify-self:start}
+  .stage-panel.focus-mode .camera-stage-frame {background:transparent}
+  .camera-stage-frame > canvas.camera-feed-canvas {
+    width:min(100%,calc(100cqh * 4 / 3));height:auto;aspect-ratio:4/3;margin:auto;border-radius:16px;
+  }
+  .camera-stage-frame .camera-frame-top {
+    left:calc(12px + max(0px,50cqw - 100cqh * 2 / 3));
+    top:calc(12px + max(0px,50cqh - 37.5cqw));
+  }
+  .stage-panel :is(.camera-stage-frame,.mini-camera-card) {background:#f5f5f5;border:0;border-radius:16px;min-height:0}
+  .stage-panel canvas.camera-feed-canvas {position:absolute;inset:0;object-fit:contain}
+  .camera-frame-top {inset:12px auto auto 12px;display:flex}
+  .camera-name-label {background:#ffffffeb;border:0;border-radius:99px;padding:6px 12px;font:550 12px system-ui;color:#111}
+  .camera-panel-header {gap:10px;flex-wrap:wrap;overflow:visible;padding:0}
+  .camera-controls {gap:3px;background:var(--soft);padding:4px;border-radius:99px}
+  .camera-controls .ghost-button {background:transparent;min-height:32px;padding:6px 16px}
+  .app-shell .ghost-button.active,.app-shell .ghost-button[aria-pressed=true] {color:white;background:black}
+  .exposure-control {flex:auto;min-width:0}
+  .exposure-inputs {gap:10px;flex-wrap:wrap}
+  .exposure-inputs > label:first-child,.exposure-inputs .exposure-auto {color:#333;font-size:13px;font-weight:500}
+  .exposure-inputs select {background:var(--soft);color:var(--ink);border:0;border-radius:99px;padding:8px 12px}
+  .exposure-inputs input {accent-color:black}
+  .exposure-inputs input[type=range]:disabled {display:none}
+  .exposure-reading {border:0;background:transparent;padding:3px 7px 3px 0;gap:5px}
+  .exposure-camera-name,.exposure-status {color:var(--muted)}
+  .exposure-reading strong {color:#333;font:500 12px system-ui;font-variant-numeric:tabular-nums}
+  .panel-header h2 {font-size:clamp(20px,1.6vw,30px);font-weight:550;letter-spacing:-.045em}
+  .robot-canvas {margin:0;border-radius:18px;border:0;position:relative;background:#f7f8fa}
+  .control-rail .voice-panel {display:flex;flex-direction:column;gap:14px;overflow:auto}
+  .voice-console-layout {display:grid;grid-template-columns:minmax(0,1fr) 108px;grid-template-rows:auto auto;gap:16px;align-items:center}
+  .voice-prompt-panel {grid-area:1/1/2/-1;min-height:0;gap:5px;background:transparent;border:0;border-top:1px solid var(--edge);padding:14px 0 4px;border-radius:0}
+  .voice-prompt-panel h3 {color:var(--muted);font:500 13px system-ui;letter-spacing:0;text-transform:none}
+  .voice-prompt-panel .inference-prompt-text {font:450 18px/1.4 system-ui;letter-spacing:-.025em;color:#111;max-height:92px}
+  .voice-transcript-panel {grid-area:2/1;display:block}
+  .voice-shortcuts .task-grid.compact {gap:9px}
+  .task-grid .task-card.compact {display:flex;align-items:center;justify-content:center;gap:8px;min-height:clamp(44px,5.6vh,60px);padding:8px 10px;
+    border:0;border-radius:99px;background:var(--soft);color:#111;box-shadow:none;transform:none}
+  .task-card.compact strong {color:inherit;font-size:14px;font-weight:500}
+  .task-key {display:none}
+  .task-grid .task-card:first-child {color:white;background:black}
+  .task-grid .task-card:nth-child(5) {color:#a52a21}
+  .task-grid .task-card:hover {background:#e8e8e8}
+  .task-grid .task-card:first-child:hover {background:#303030}
+  .voice-orb-wrap {grid-area:2/2;gap:9px}
+  .voice-orb {width:76px;height:76px;font-size:15px;font-weight:650}
+  .voice-orb:disabled {-webkit-text-fill-color:#153c57;cursor:not-allowed}
+  .voice-orb.idle,.voice-orb:disabled {background:radial-gradient(ellipse at 32% 14%,#e7ffff 0%,transparent 32%),radial-gradient(ellipse at 66% 25%,#74edff 0%,#4ac8ff 38%,#3783f8 82%);
+    color:#08294b;border:1px solid #9ac5ed;box-shadow:inset 0 0 5px 2px white,inset 0 -5px 12px #ffffffa1,0 7px 26px #2178ed26}
+  .voice-status,.voice-hint,.app-shell .eyebrow {color:var(--muted)}
+  .voice-hint {font-size:11px}
+  .motor-drawer:not(.open) {box-shadow:none;visibility:hidden}
+  .app-shell :is(.inference-settings-drawer,.motor-drawer,.reads-sheet) {background:white;color:var(--ink);border-color:var(--edge)}
+  .app-shell :is(.runtime-parameters-meta,.runtime-parameters-section dt,.conditioning-description,.conditioning-active,.conditioning-status,.conditioning-prompt-version,.motor-legend,.reads-sheet small) {color:var(--muted)}
+  .app-shell :is(.runtime-parameters-section dl > div,.reads-sheet td,.reads-sheet th,.sol-request-latencies td,.sol-request-latencies th,.motor-robot-section) {border-color:var(--edge)}
+  .app-shell :is(.conditioning-close,.reads-head button,.reads-pair section,.high-level-fields > div,.conditioning-prompt-text,.high-level-low-prompt pre,.motor-chart-card,.conditioning-fieldset,.conditioning-option,.conditioning-score,.recording-note textarea) {background:var(--soft);color:var(--ink);border-color:var(--edge)}
+  .app-shell .runtime-parameters-section h3,.app-shell .conditioning-eyebrow {color:var(--ink)}
+  .app-shell .conditioning-score[aria-pressed=true],.app-shell .conditioning-option:has(:checked) {background:#eee;border-color:black}
+  .app-shell .exposure-error,.voice-error {color:#b52622}
+}
+@media (min-width:901px) and (max-width:1450px) {
+  .app-shell .layout {grid-template-columns:minmax(0,1.6fr) minmax(388px,1fr)}
+  .header-actions {gap:5px}
+  .header-actions .ghost-button {font-size:13px;padding:8px 9px}
+  .task-card .task-key {display:none}
+  .task-grid .task-card.compact {justify-content:center;text-align:center}
+  .voice-console-layout {grid-template-columns:minmax(0,1fr) 90px}
+  .exposure-control {flex-basis:100%}
+  .camera-controls {order:-1}
+  .camera-panel-header {display:grid;grid-template-columns:1fr auto}
+  .camera-controls {grid-column:2;grid-row:1}
+  .exposure-control {grid-column:1;grid-row:1}
+  .exposure-value {flex-wrap:wrap}
+}
+@media (min-width:901px) and (max-width:1190px) {
+  .app-shell {min-height:810px}
+  .app-header {flex-wrap:wrap}
+  .header-actions {flex-basis:100%;justify-content:flex-start}
+  .header-actions .status-pill.mode {margin-right:0}
+  .voice-console-layout {grid-template-columns:minmax(0,1fr) 80px}
+  .exposure-inputs > label:first-child {position:absolute;clip-path:inset(50%)}
+}
