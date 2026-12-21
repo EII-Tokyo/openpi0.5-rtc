@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EII Pilot · Recording review</title>
+  <script>
+    const previous = new URLSearchParams(location.search);
+    const next = new URL("/", location.origin);
+    next.searchParams.set("inference", "recordings");
+    if (previous.get("rollout")) next.searchParams.set("rollout", previous.get("rollout"));
+    location.replace(next);
+  </script>
+</head>
+<body><a href="/?inference=recordings">Open recording review</a></body>
+</html>
