@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { apiBase, wsBase } from '../services/api'
 import { AppLanguage, translations } from '../i18n'
-import { cameraStreamUrl, cameraWebrtcOfferUrl, cameraWebrtcSessionUrl, CameraTransport } from '../services/api'
 
 const CAMERAS = [
   { key: 'cam_high', labelKey: 'high' },
@@ -9,12 +9,6 @@ const CAMERAS = [
   { key: 'cam_right_wrist', labelKey: 'rightWrist' },
 ] as const
 
-const MJPEG_FPS = {
-  focusPrimary: 30,
-  focusSecondary: 10,
-  quad: 30,
-}
-
 type Props = {
   cameraStatus: Record<string, boolean>
   cameraTimestamps: Record<string, number | null>
@@ -22,284 +16,178 @@ type Props = {
   language: AppLanguage
   currentTask: string | null
   cameraView: 'focus' | 'quad'
-  onCameraViewChange: (view: 'focus' | 'quad') => void
-  cameraTransport: CameraTransport | null
-  cameraWebrtcMediaUrl: string | null
 }
 
-type AiortcCameraFeedProps = {
-  cameraKey: string
-  label: string
-  mediaServiceUrl: string | null
-  fps: number
-}
-
-type MjpegCameraFeedProps = {
-  cameraKey: string
-  label: string
-  fps: number
-}
-
-const activeCameraFeedReleases: Record<string, (() => void) | undefined> = {}
-let lifecycleCleanupInstalled = false
-
-function releaseAllCameraFeeds() {
-  Object.values(activeCameraFeedReleases).forEach((release) => release?.())
-}
-
-function installCameraFeedLifecycleCleanup() {
-  if (lifecycleCleanupInstalled || typeof window === 'undefined') return
-  lifecycleCleanupInstalled = true
-  window.addEventListener('pagehide', releaseAllCameraFeeds)
-  window.addEventListener('beforeunload', releaseAllCameraFeeds)
-}
-
-function waitForIceGatheringComplete(peerConnection: RTCPeerConnection) {
-  if (peerConnection.iceGatheringState === 'complete') return Promise.resolve()
-  return new Promise<void>((resolve) => {
-    const checkState = () => {
-      if (peerConnection.iceGatheringState === 'complete') {
-        peerConnection.removeEventListener('icegatheringstatechange', checkState)
-        resolve()
-      }
-    }
-    peerConnection.addEventListener('icegatheringstatechange', checkState)
-  })
-}
-
-function preferH264(transceiver: RTCRtpTransceiver) {
-  const capabilities = RTCRtpSender.getCapabilities('video')
-  const h264Codecs = capabilities?.codecs.filter((codec) => codec.mimeType.toLowerCase() === 'video/h264') || []
-  if (h264Codecs.length > 0) {
-    transceiver.setCodecPreferences(h264Codecs)
-  }
-}
-
-function AiortcCameraFeed({ cameraKey, label, mediaServiceUrl, fps }: AiortcCameraFeedProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null)
-  const sessionIdRef = useRef<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    installCameraFeedLifecycleCleanup()
-    let isActive = true
-    const pc = new RTCPeerConnection({ iceServers: [] })
-    const release = () => {
-      if (!isActive) return
-      isActive = false
-      if (videoRef.current) {
-        videoRef.current.srcObject = null
-      }
-      pc.close()
-      const sessionId = sessionIdRef.current
-      sessionIdRef.current = null
-      if (sessionId) {
-        void fetch(cameraWebrtcSessionUrl(sessionId, mediaServiceUrl), { method: 'DELETE', keepalive: true })
-      }
-    }
-    activeCameraFeedReleases[cameraKey]?.()
-    activeCameraFeedReleases[cameraKey] = release
-
-    const start = async () => {
-      setError(null)
-      const transceiver = pc.addTransceiver('video', { direction: 'recvonly' })
-      preferH264(transceiver)
-      pc.ontrack = (event) => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = event.streams[0]
-        }
-      }
-      const offer = await pc.createOffer()
-      await pc.setLocalDescription(offer)
-      await waitForIceGatheringComplete(pc)
-      if (!isActive || !pc.localDescription) return
-      const response = await fetch(cameraWebrtcOfferUrl(cameraKey, mediaServiceUrl), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sdp: pc.localDescription.sdp,
-          type: pc.localDescription.type,
-          fps,
-        }),
-      })
-      if (!response.ok) {
-        throw new Error(`WebRTC ${cameraKey} offer failed: ${response.status}`)
-      }
-      const answer = await response.json()
-      sessionIdRef.current = typeof answer.session_id === 'string' ? answer.session_id : null
-      if (!isActive) {
-        if (sessionIdRef.current) {
-          void fetch(cameraWebrtcSessionUrl(sessionIdRef.current, mediaServiceUrl), { method: 'DELETE', keepalive: true })
-        }
-        sessionIdRef.current = null
-        return
-      }
-      await pc.setRemoteDescription(answer)
-    }
-
-    start().catch((cause) => {
-      if (!isActive) return
-      setError(cause instanceof Error ? cause.message : String(cause))
-    })
-
-    return () => {
-      release()
-      if (activeCameraFeedReleases[cameraKey] === release) {
-        delete activeCameraFeedReleases[cameraKey]
-      }
-    }
-  }, [cameraKey, fps, mediaServiceUrl])
-
-  return (
-    <>
-      <video ref={videoRef} className="camera-feed-media" aria-label={label} autoPlay playsInline muted />
-      {error ? <div className="camera-feed-error">{error}</div> : null}
-    </>
-  )
-}
-
-function MjpegCameraFeed({ cameraKey, label, fps }: MjpegCameraFeedProps) {
-  const imageRef = useRef<HTMLImageElement | null>(null)
-
-  useEffect(() => {
-    const image = imageRef.current
-    if (!image) return
-    image.src = cameraStreamUrl(cameraKey, fps)
-    return () => {
-      image.removeAttribute('src')
-      image.src = ''
-    }
-  }, [cameraKey, fps])
-
-  return <img ref={imageRef} className="camera-feed-media" alt={label} />
-}
-
-async function drawJpegB64ToCanvas(b64: string, canvas: HTMLCanvasElement | null) {
-  if (!canvas || !b64) return
-  try {
-    const bytes = Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
-    const blob = new Blob([bytes], { type: 'image/jpeg' })
-    const bmp = await createImageBitmap(blob)
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      bmp.close()
-      return
-    }
-    if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-      canvas.width = bmp.width
-      canvas.height = bmp.height
-    }
-    ctx.drawImage(bmp, 0, 0)
-    bmp.close()
-  } catch (error) {
-    console.error('Failed to decode camera frame', error)
-  }
-}
-
-function formatCameraAge(timestamp: number | null | undefined) {
-  if (!timestamp) return 'N/A'
-  const age = Math.max(0, Date.now() / 1000 - timestamp)
-  return `${age.toFixed(age < 1 ? 2 : 1)}s`
-}
+type FrameStats = { width: number; height: number; received: number; fps: number; ageMs: number | null; decodeMs: number; p50: number | null; p95: number | null }
+type Sample = { times: number[]; ages: number[]; decodes: number[]; received: number; width: number; height: number }
+const quantile = (values: number[], q: number) => values.length ? [...values].sort((a,b) => a-b)[Math.floor((values.length-1)*q)] : null
 
 export function CameraGrid({
-  cameraStatus,
-  cameraTimestamps,
-  cameraFrames,
   language,
-  currentTask,
   cameraView,
-  onCameraViewChange,
-  cameraTransport,
-  cameraWebrtcMediaUrl,
+  cameraFrames,
 }: Props) {
   const t = translations[language]
   const canvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const primaryCamera = 'cam_high'
   const secondaryCameras = CAMERAS.filter((camera) => camera.key !== primaryCamera)
 
+  const [stats, setStats] = useState<Record<string, FrameStats>>({})
+  const [previewStatus, setPreviewStatus] = useState<'connecting' | 'reconnecting' | 'error' | null>('connecting')
+  const [previewDetail, setPreviewDetail] = useState('')
+  const [lastJpegArrival, setLastJpegArrival] = useState(0)
+  const [jpegActive, setJpegActive] = useState(false)
+  const previewText = {
+    connecting: language === 'ja' ? 'カメラ映像に接続中…' : 'Connecting lossless PNG preview…',
+    reconnecting: language === 'ja' ? 'カメラ映像に再接続中…' : 'PNG preview reconnecting…',
+    error: language === 'ja' ? 'カメラ映像を表示できません。' : 'Could not display the camera preview.',
+  }
   useEffect(() => {
-    if (cameraTransport !== 'jpeg_ws') return
-    void Promise.all(
-      Object.entries(cameraFrames).map(([name, b64]) => drawJpegB64ToCanvas(b64, canvasRefs.current[name] ?? null)),
-    )
-  }, [cameraFrames, cameraTransport])
+    let active = true
+    let socket: WebSocket | null = null
+    let retry: number | undefined
+    let clockOffset: number | null = null
+    let clockRtt = Infinity
+    const samples: Record<string, Sample> = {}
+    const calibrate = async () => {
+      for (let i = 0; i < 5 && active; i++) {
+        try {
+          const start = Date.now()
+          const response = await fetch(`${apiBase}/api/cameras/preview-metrics`, {cache:'no-store'})
+          if (!response.ok) return
+          const data = await response.json()
+          const end = Date.now()
+          if (end-start < clockRtt) { clockRtt=end-start; clockOffset=data.server_unix*1000-(start+end)/2 }
+        } catch { return }
+      }
+    }
+    const connect = () => {
+      if (!active) return
+      const ws = new WebSocket(`${wsBase}/ws/cameras`)
+      ws.binaryType = 'arraybuffer'
+      socket = ws
+      ws.onmessage = async event => {
+        if (!active || socket !== ws) return
+        try {
+          if (!(event.data instanceof ArrayBuffer)) throw new Error('Expected binary PNG preview')
+          const packet: ArrayBuffer = event.data
+          const size = new DataView(packet).getUint32(0)
+          if (size > 16384 || size+4 > packet.byteLength) throw new Error('Invalid preview header')
+          const header = JSON.parse(new TextDecoder().decode(new Uint8Array(packet,4,size)))
+          if (header.codec !== 'png' || header.cameras.length !== 4) throw new Error('Expected four lossless cameras')
+          let offset = 4+size
+          const draws = header.cameras.map((frame: {name: string; bytes: number; width: number; height: number; received_unix: number}) => {
+            if (!CAMERAS.some(c => c.key === frame.name) || frame.width !== 640 || frame.height !== 480 || frame.bytes <= 0 || offset+frame.bytes > packet.byteLength) throw new Error('Invalid PNG camera frame')
+            const blob = new Blob([new Uint8Array(packet,offset,frame.bytes)], {type:'image/png'})
+            offset += frame.bytes
+            return (async () => {
+              const started = performance.now()
+              const bitmap = await createImageBitmap(blob)
+              try {
+                if (!active || socket !== ws) return
+                const canvas = canvasRefs.current[frame.name]
+                const context = canvas?.getContext('2d')
+                if (!canvas || !context) return
+                if (bitmap.width !== 640 || bitmap.height !== 480) throw new Error('PNG dimensions changed')
+                if (canvas.width !== 640 || canvas.height !== 480) { canvas.width=640; canvas.height=480 }
+                context.drawImage(bitmap,0,0)
+                const now = Date.now()
+                const sample = samples[frame.name] ?? {times:[],ages:[],decodes:[],received:0,width:640,height:480}
+                sample.times.push(now);sample.times=sample.times.slice(-120)
+                sample.decodes.push(performance.now()-started);sample.decodes=sample.decodes.slice(-120)
+                if (clockOffset !== null) { sample.ages.push(Math.max(0,now+clockOffset-frame.received_unix*1000));sample.ages=sample.ages.slice(-120) }
+                sample.received=frame.received_unix;samples[frame.name]=sample
+              } finally { bitmap.close() }
+            })()
+          })
+          if (offset !== packet.byteLength) throw new Error('Unexpected preview payload bytes')
+          await Promise.all(draws)
+          if (active && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({type:'ack',sequence:header.sequence}))
+            setPreviewStatus(null)
+            setPreviewDetail('')
+          }
+        } catch (error) {
+          if (active) {
+            setPreviewDetail(String(error))
+            setPreviewStatus('error')
+          }
+          ws.close()
+        }
+      }
+      ws.onclose = () => { if (active) { setPreviewStatus('reconnecting');retry=window.setTimeout(connect,1000) } }
+      ws.onerror = () => ws.close()
+    }
+    void calibrate();connect()
+    const clockTimer = window.setInterval(() => { clockRtt=Infinity;void calibrate() },10000)
+    const timer = window.setInterval(() => {
+      const next: Record<string, FrameStats> = {}
+      for (const [name,s] of Object.entries(samples)) {
+        const span = s.times[s.times.length-1]-s.times[0]
+        next[name]={width:s.width,height:s.height,received:s.received,
+          fps: Date.now()-s.times[s.times.length-1]>2000 ? 0 : span>0 ? (s.times.length-1)*1000/span : 0,
+          ageMs:s.ages.length ? s.ages[s.ages.length-1] : null,
+          decodeMs:quantile(s.decodes,.5) ?? 0,p50:quantile(s.ages,.5),p95:quantile(s.ages,.95)}
+      }
+      if (active) setStats(next)
+    },500)
+    return () => { active=false;window.clearInterval(timer);window.clearInterval(clockTimer);window.clearTimeout(retry);socket?.close() }
+  }, [])
+
+  // Earlier runtime branches carry JPEG previews in the realtime state socket.
+  useEffect(() => {
+    if (!previewStatus || !cameraFrames) return
+    const frames = Object.entries(cameraFrames).filter(([name, jpeg]) => canvasRefs.current[name] && jpeg)
+    if (!frames.length) return
+    setLastJpegArrival(Date.now())
+    setJpegActive(true)
+    let active = true
+    for (const [name, jpeg] of frames) {
+      const image = new Image()
+      image.onload = () => {
+        const canvas = canvasRefs.current[name]
+        if (!active || !canvas) return
+        if (canvas.width !== image.naturalWidth) canvas.width = image.naturalWidth
+        if (canvas.height !== image.naturalHeight) canvas.height = image.naturalHeight
+        canvas.getContext('2d')?.drawImage(image, 0, 0)
+      }
+      image.src = `data:image/jpeg;base64,${jpeg}`
+    }
+    return () => { active = false }
+  }, [cameraFrames, cameraView, previewStatus])
+
+  useEffect(() => {
+    if (!jpegActive) return
+    const timer = window.setTimeout(() => setJpegActive(false), Math.max(0, 2000 - (Date.now() - lastJpegArrival)))
+    return () => window.clearTimeout(timer)
+  }, [jpegActive, lastJpegArrival])
+
+  const showingJpeg = previewStatus !== null && jpegActive
 
   const bindCanvas = (name: string) => (element: HTMLCanvasElement | null) => {
     canvasRefs.current[name] = element
   }
 
-  const renderOverlay = (cameraKey: (typeof CAMERAS)[number]['key'], label: string) => (
-    <div className="camera-overlay-chip">
-      <div className="camera-overlay-head">
-        <span>{label}</span>
-        <span className={cameraStatus[cameraKey] ? 'dot live' : 'dot offline'} />
-      </div>
-      <div className="camera-overlay-meta">
-        <span>{cameraStatus[cameraKey] ? t.live : t.offline}</span>
-        <span>{formatCameraAge(cameraTimestamps[cameraKey])}</span>
-      </div>
-    </div>
+  const renderOverlay = (label: string) => (
+    <span className="camera-name-label">{label}</span>
   )
-
-  const mjpegFpsFor = (cameraKey: (typeof CAMERAS)[number]['key']) => {
-    if (cameraView === 'quad') return MJPEG_FPS.quad
-    return cameraKey === primaryCamera ? MJPEG_FPS.focusPrimary : MJPEG_FPS.focusSecondary
-  }
-
-  const renderCameraMedia = (cameraKey: (typeof CAMERAS)[number]['key'], label: string) => {
-    if (!cameraTransport) {
-      return <div className="camera-feed-placeholder">Loading camera transport</div>
-    }
-    if (cameraTransport === 'webrtc') {
-      return (
-        <AiortcCameraFeed
-          cameraKey={cameraKey}
-          label={label}
-          mediaServiceUrl={cameraWebrtcMediaUrl}
-          fps={mjpegFpsFor(cameraKey)}
-        />
-      )
-    }
-    if (cameraTransport === 'mjpeg') {
-      return <MjpegCameraFeed cameraKey={cameraKey} label={label} fps={mjpegFpsFor(cameraKey)} />
-    }
-    return <canvas ref={bindCanvas(cameraKey)} className="camera-feed-canvas" aria-label={label} />
-  }
 
   return (
     <section className={`stage-panel ${cameraView === 'quad' ? 'quad-mode' : 'focus-mode'}`}>
       <article className="hero-camera">
-        <div className="camera-panel-header">
-          <div className="camera-controls">
-            <button
-              type="button"
-              className={`ghost-button ${cameraView === 'focus' ? 'active' : ''}`}
-              onClick={() => onCameraViewChange('focus')}
-            >
-              {t.cameraFocus}
-            </button>
-            <button
-              type="button"
-              className={`ghost-button ${cameraView === 'quad' ? 'active' : ''}`}
-              onClick={() => onCameraViewChange('quad')}
-            >
-              {t.cameraQuad}
-            </button>
-          </div>
-        </div>
+        {previewStatus && !showingJpeg && <small className="camera-preview-status" role="status" title={previewDetail || undefined}>{previewText[previewStatus]}</small>}
 
         {cameraView === 'focus' ? (
           <div className="camera-stage-frame">
-            {renderCameraMedia(primaryCamera, t.high)}
-            <div className="camera-frame-top">{renderOverlay(primaryCamera, t.high)}</div>
+            <canvas ref={bindCanvas(primaryCamera)} className="camera-feed-canvas" aria-label={t.high} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[primaryCamera]?.fps} data-preview-p50-ms={stats[primaryCamera]?.p50} data-preview-p95-ms={stats[primaryCamera]?.p95} data-preview-decode-ms={stats[primaryCamera]?.decodeMs} />
+            <div className="camera-frame-top">{renderOverlay(t.high)}</div>
           </div>
         ) : (
           <div className="camera-grid">
             {CAMERAS.map((camera) => (
               <article key={camera.key} className="mini-camera-card quad-camera-card">
-                {renderCameraMedia(camera.key, t[camera.labelKey])}
-                <div className="camera-frame-top">{renderOverlay(camera.key, t[camera.labelKey])}</div>
+                <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
+                <div className="camera-frame-top">{renderOverlay(t[camera.labelKey])}</div>
               </article>
             ))}
           </div>
@@ -310,8 +198,8 @@ export function CameraGrid({
         <div className="camera-strip">
           {secondaryCameras.map((camera) => (
             <article key={camera.key} className="mini-camera-card">
-              {renderCameraMedia(camera.key, t[camera.labelKey])}
-              <div className="camera-frame-top">{renderOverlay(camera.key, t[camera.labelKey])}</div>
+              <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
+              <div className="camera-frame-top">{renderOverlay(t[camera.labelKey])}</div>
             </article>
           ))}
         </div>
