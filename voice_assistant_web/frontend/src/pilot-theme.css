@@ -1,0 +1,611 @@
+:root {
+  --pilot-page: #ffffff;
+  --pilot-card: #ffffff;
+  --pilot-subtle: #f6f6f6;
+  --pilot-ink: #181818;
+  --pilot-muted: #565656;
+  --pilot-line: #dedede;
+  --pilot-control-line: #808080;
+  --pilot-dark: #202020;
+  --pilot-on-dark: #f2f2f2;
+  --pilot-primary: #222222;
+  --pilot-motion: #004ea2; /* EII blue, used for motion feedback */
+  --pilot-primary-hover: #363636;
+  --pilot-primary-pressed: #111111;
+  --pilot-selected: #ededed;
+  --pilot-selected-border: #858585;
+  --pilot-hover: #f2f2f2;
+  --pilot-down: #e6e6e6;
+  --pilot-focus: var(--pilot-primary);
+  --pilot-chart-secondary: #626262;
+  --pilot-success: #116246;
+  --pilot-success-soft: #e4f5ed;
+  --pilot-warning: #794600;
+  --pilot-warning-soft: #fff0d7;
+  --pilot-danger: #a02736;
+  --pilot-danger-soft: #fff0f2;
+  --pilot-radius: 16px;
+  --pilot-control-radius: 9px;
+  --pilot-transition: 130ms;
+  --pilot-press-transition: 100ms;
+  --pilot-shadow: 0 6px 22px #0000000b;
+  --pilot-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23565656' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ink: var(--pilot-ink);
+  --muted: var(--pilot-muted);
+  --edge: var(--pilot-line);
+  --soft: var(--pilot-subtle);
+  background: var(--pilot-page);
+  color: var(--pilot-ink);
+  color-scheme: light;
+  font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", "Hiragino Sans", "PingFang SC", sans-serif;
+}
+
+body { background: var(--pilot-page); overflow: auto; }
+.app-shell { --pine: var(--pilot-primary); --line: var(--pilot-line); --surface: var(--pilot-shadow); }
+.app-shell [hidden] { display: none !important; }
+.app-shell h1, .app-shell h2, .app-shell h3, .app-shell h4 { line-height: 1.25; }
+.app-shell :is(h3,h4,strong,b,legend,th) { font-weight: 500; }
+.app-shell :is(button, select, input, textarea, summary, a):focus-visible,
+.app-shell .conditioning-radio:focus-visible + span {
+  outline: 2px solid var(--pilot-focus);
+  outline-offset: 3px;
+}
+.app-shell :is(button, select, input, summary) { touch-action: manipulation; }
+.app-shell :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--pilot-primary); }
+.app-shell a { color: var(--pilot-primary); text-underline-offset: .18em; }
+
+.app-shell {
+  --pilot-shell-gutter: 12px;
+  --pilot-header-height: 57px;
+}
+.app-shell .app-header {
+  display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 14px;
+  min-height: var(--pilot-header-height); align-items: center;
+  margin: 0 calc(-1 * var(--pilot-shell-gutter));
+  padding: 0 var(--pilot-shell-gutter);
+  z-index: 10; background: var(--pilot-card); color: var(--pilot-ink);
+  border: 0; border-bottom: 1px solid var(--pilot-line); border-radius: 0; box-shadow: none;
+}
+.app-shell .header-brand { flex: 0 1 auto; }
+.app-shell .header-brand img { display: block; height: clamp(17px, 1.65vw, 22px); width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+.app-shell .app-header .ghost-button {
+  --button-bg: transparent;
+  --button-ink: var(--pilot-muted);
+  --button-border: transparent;
+}
+.app-shell .app-header .ghost-button[aria-expanded="true"] {
+  --button-bg: var(--pilot-selected);
+  --button-ink: var(--pilot-primary-pressed);
+  --button-border: transparent;
+}
+.app-shell .reads-count[data-severity="warning"] { color: var(--pilot-warning); }
+.app-shell .reads-count[data-severity="error"] { color: var(--pilot-danger); }
+
+.app-shell .layout { --workspace-gap: clamp(12px, 1.5vw, 23px); }
+.app-shell .layout :is(.hero-camera,.control-rail > .panel) {
+  min-width: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; backdrop-filter: none;
+}
+.app-shell .layout .control-rail .voice-panel { overflow: visible; }
+.app-shell .layout .control-rail .robot-panel {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px;
+}
+.app-shell .exposure-inputs :is(label,.exposure-status) { color: var(--pilot-muted); }
+.app-shell .exposure-reading { background: var(--pilot-subtle); color: var(--pilot-ink); border: 1px solid var(--pilot-line); padding: 4px 6px; border-radius: 7px; }
+.app-shell .exposure-reading strong { color: var(--pilot-ink); font-size: 12px; font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.app-shell .exposure-camera-name { color: var(--pilot-muted); }
+.app-shell .stage-panel :is(.camera-stage-frame,.mini-camera-card) { background: var(--pilot-dark); border-radius: 11px; }
+.app-shell .camera-grid .quad-camera-card::after {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  border: 1px solid var(--pilot-control-line); border-radius: inherit; pointer-events: none;
+}
+.app-shell .stage-panel.focus-mode .camera-stage-frame { background: transparent; }
+.app-shell .camera-stage-frame > canvas.camera-feed-canvas { border-radius: 11px; }
+.app-shell .camera-name-label {
+  background: color-mix(in srgb, var(--pilot-dark) 93%, transparent);
+  color: var(--pilot-on-dark);
+  border-radius: 6px;
+  border: 1px solid #ffffff28;
+  padding: 4px 8px;
+  font-size: 12px; font-weight: 500; line-height: 1.25;
+}
+.app-shell .robot-canvas {
+  height: clamp(215px, 32vh, 335px); margin: 0;
+  background: transparent; border: 0; border-radius: 0;
+}
+.app-shell .panel .panel-header h2 { color: var(--pilot-ink); font-size: clamp(17px, 1.45vw, 22px); font-weight: 600; letter-spacing: -.025em; }
+.app-shell .voice-prompt-panel {
+  min-width: 0; padding: 11px 12px; border: 1px solid var(--pilot-line); border-radius: 10px; background: var(--pilot-subtle);
+}
+.app-shell .voice-prompt-panel h3 { font-size: 12px; font-weight: 500; line-height: 1.3; text-transform: none; letter-spacing: 0; color: var(--pilot-muted); }
+.app-shell .voice-prompt-panel .inference-prompt-text { font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; letter-spacing: 0; background: none; color: var(--pilot-ink); }
+.app-shell .voice-orb.idle:not(:disabled) {
+  background: var(--pilot-selected); color: var(--pilot-primary-pressed); border: 1px solid var(--pilot-selected-border);
+  box-shadow: 0 0 0 4px var(--pilot-hover);
+}
+.app-shell .voice-orb.idle:hover:not(:disabled) { background: var(--pilot-down); }
+.app-shell .voice-orb.idle:active:not(:disabled) { background: var(--pilot-down); }
+.app-shell .voice-orb:is(.recording,.thinking,.speaking) { background: var(--pilot-primary); color: white; }
+.app-shell .voice-orb:disabled { background: var(--pilot-subtle); color: var(--pilot-muted); -webkit-text-fill-color: currentColor; border: 1px solid var(--pilot-line); box-shadow: none; }
+.app-shell .voice-orb-wrap { color: var(--pilot-muted); }
+.app-shell .task-grid.compact .task-card.compact { padding: 8px 9px; min-height: 44px; text-align: center; border-radius: var(--pilot-control-radius); }
+.app-shell .task-grid .task-card.compact strong { font-size: 13px; font-weight: 500; line-height: 1.25; }
+
+.app-shell :is(.inference-settings-drawer,.motor-drawer,.reads-sheet) {
+  background: var(--pilot-card); border-color: var(--pilot-line); color: var(--pilot-ink);
+  box-shadow: -16px 0 44px #20202025;
+  overscroll-behavior: contain;
+}
+.app-shell :is(.inference-settings-drawer,.reads-sheet)::backdrop,
+.app-shell .drawer-backdrop { background: color-mix(in srgb, var(--pilot-dark) 63%, transparent); }
+.app-shell .motor-drawer[aria-hidden="true"] { visibility: hidden; }
+.app-shell :is(.motor-drawer-header,.reads-head) {
+  align-items: center; min-height: 46px; padding-bottom: 10px; border-bottom: 1px solid var(--pilot-line);
+}
+.app-shell :is(.motor-drawer-header,.reads-head) h2 { font-size: clamp(19px, 1.85vw, 25px); font-weight: 600; letter-spacing: -.03em; color: var(--pilot-ink); }
+.app-shell .inference-monitor-views { gap: 6px; margin-block: 14px 17px; }
+.app-shell .inference-monitor-views .ghost-button { min-height: 36px; }
+.app-shell :is(.motor-legend,.high-level-fields > div,.conditioning-fieldset,.motor-chart-card,.reads-pair section,.value-monitor-figure) {
+  background: var(--pilot-subtle); color: var(--pilot-ink); border-color: var(--pilot-line); border-radius: 12px;
+}
+.app-shell .high-level-fields > div { padding: 10px 12px; border: 1px solid var(--pilot-line); }
+.app-shell .conditioning-fieldset { padding: 8px 10px 10px; border: 1px solid var(--pilot-line); }
+.app-shell .conditioning-fieldset legend { padding-inline: 3px; margin: 0; }
+.app-shell .recording-drawer .conditioning-body > a { color: var(--pilot-primary); }
+.app-shell :is(.motor-drawer,.reads-sheet) small,
+.app-shell :is(.motor-legend label,.motor-chart-card-head span,.conditioning-description,.conditioning-status,.high-level-note,.high-level-fields dt,.conditioning-person-text small,.conditioning-rating-header,.conditioning-scale,.conditioning-prompt-version,.value-monitor-benchmark) {
+  color: var(--pilot-muted); opacity: 1;
+}
+.app-shell :is(.conditioning-prompt-text,.high-level-low-prompt pre,.conditioning-prompt-protocol pre,.recording-path code) {
+  background: var(--pilot-subtle); color: var(--pilot-ink); border: 1px solid var(--pilot-line); border-radius: 9px;
+  font-family: "SFMono-Regular", Consolas, ui-monospace, monospace;
+}
+.app-shell :is(.runtime-parameters-section dl > div,.reads-sheet td,.reads-sheet th,.sol-request-latencies,.sol-request-latencies td,.sol-request-latencies th,.high-level-low-prompt,.conditioning-footer) { border-color: var(--pilot-line); }
+.app-shell :is(.conditioning-status.error,.error-text,.voice-error,.exposure-control .exposure-error,.reads-fault) { color: var(--pilot-danger); }
+.app-shell .conditioning-prompt-protocol summary { color: var(--pilot-primary); }
+.app-shell .motor-chart-bg { fill: var(--pilot-card); }
+.app-shell :is(.motor-axis-label,.motor-axis-title,.value-chart-grid text,.value-chart-empty) { fill: var(--pilot-muted); }
+.app-shell :is(.motor-grid-line,.value-chart-grid line,.vq-recording-gridline line) { stroke: var(--pilot-line); }
+.app-shell .motor-axis-line { stroke: var(--pilot-control-line); }
+.app-shell :is(.motor-legend label,.motor-axis-title,.conditioning-score,.conditioning-person-text strong,.conditioning-avatar,.status-pill,.eyebrow,.conditioning-eyebrow) {
+  font-weight: 500;
+}
+.app-shell :is(.motor-legend small,.motor-chart-card-head span,.motor-axis-label,.runtime-parameters-section dt) {
+  font-weight: 400;
+}
+.app-shell .value-chart-series { stroke: var(--pilot-primary); }
+.app-shell .value-chart-point { fill: var(--pilot-primary); }
+.app-shell .vq-recording {
+  border: 1px solid var(--pilot-line);
+  border-radius: var(--pilot-radius);
+}
+.app-shell .vq-recording-camera-grid figure { background: var(--pilot-dark); border-radius: 10px; }
+.app-shell .vq-recording-camera-grid figcaption { background: color-mix(in srgb, var(--pilot-dark) 93%, transparent); }
+.app-shell .vq-recording-plot path.vq-recording-q { stroke-dasharray: 4 3; }
+.app-shell .vq-recording h3 { font-size: clamp(20px, 2vw, 27px); }
+
+.app-shell .reads-sheet { margin: 0 0 0 auto; width: min(540px,100vw); max-width: 100%; height: 100%; max-height: 100%; padding: 0; border: 0; }
+.app-shell .reads-body { padding: clamp(14px, 2vw, 24px); min-height: 100%; }
+.app-shell :is(.reads-head,.reads-pair) { display: flex; justify-content: space-between; gap: 10px; }
+.app-shell .reads-pair { align-items: stretch; margin: 16px 0; }
+.app-shell .reads-pair section { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--pilot-line); overflow-wrap: anywhere; }
+.app-shell .reads-pair strong { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.app-shell .reads-sheet table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.app-shell :is(.reads-sheet td,.reads-sheet th) { text-align: left; border-bottom: 1px solid var(--pilot-line); padding: 9px 4px; }
+
+.app-shell :is(.ghost-button,.mobile-tools,.conditioning-clear,.conditioning-close,.conditioning-save,.recording-stop,
+  .recording-folder-row button,.reads-head button,.conditioning-prompt-languages button,.vq-recording button,.task-grid .task-card.compact) {
+  min-height: 34px;
+  border: 1px solid var(--button-border, var(--pilot-control-line));
+  border-radius: var(--pilot-control-radius);
+  color: var(--button-ink, var(--pilot-ink));
+  background: var(--button-bg, var(--pilot-card));
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  filter: none;
+  transform: none;
+  transition: background-color var(--pilot-transition), color var(--pilot-transition),
+    border-color var(--pilot-transition), box-shadow var(--pilot-transition), translate var(--pilot-press-transition);
+}
+.app-shell :is(.ghost-button,.mobile-tools,.conditioning-clear,.conditioning-close,.conditioning-save,.recording-stop,
+  .recording-folder-row button,.reads-head button,.conditioning-prompt-languages button,.vq-recording button,.task-grid .task-card.compact):enabled:hover {
+  background: var(--button-hover, var(--pilot-hover));
+}
+.app-shell :is(.ghost-button,.mobile-tools,.conditioning-clear,.conditioning-close,.conditioning-save,.recording-stop,
+  .recording-folder-row button,.reads-head button,.conditioning-prompt-languages button,.vq-recording button,.task-grid .task-card.compact):enabled:active {
+  background: var(--button-down, var(--pilot-down)); translate: 0 1px;
+}
+.app-shell :is(.ghost-button.active,.ghost-button[aria-pressed="true"],.ghost-button[aria-checked="true"],.ghost-button[aria-expanded="true"],
+  .mobile-tools[aria-expanded="true"],.conditioning-prompt-languages button[aria-pressed="true"]) {
+  --button-bg: var(--pilot-selected);
+  --button-ink: var(--pilot-primary-pressed);
+  --button-border: var(--pilot-selected-border);
+  --button-hover: var(--pilot-down);
+  --button-down: #dddddd;
+}
+.app-shell .sol-fast-control button[aria-checked="true"] {
+  background: var(--button-bg); border-color: var(--button-border); color: var(--button-ink);
+}
+.app-shell .mistake-shortcuts button[aria-pressed="true"] {
+  border-color: var(--pilot-selected-border); color: var(--pilot-primary-pressed);
+}
+.app-shell :is(.conditioning-save,.vq-recording-buttons button[aria-pressed]) {
+  --button-bg: var(--pilot-primary);
+  --button-ink: #fff;
+  --button-border: var(--pilot-primary);
+  --button-hover: var(--pilot-primary-hover);
+  --button-down: var(--pilot-primary-pressed);
+}
+.app-shell :is(.recording-stop,.task-card[data-task="5"]) {
+  --button-bg: var(--pilot-danger-soft);
+  --button-ink: var(--pilot-danger);
+  --button-border: #ce9099;
+  --button-hover: #ffdee4;
+  --button-down: #f7c7d1;
+}
+.app-shell :is(.conditioning-save,.recording-stop,.ghost-button,.vq-recording button,.recording-folder-row button,.task-card):disabled {
+  opacity: .54; cursor: not-allowed;
+}
+.app-shell :is(.conditioning-close,.reads-head button) {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0;
+  --button-border: var(--pilot-line);
+}
+.app-shell .conditioning-close::before, .app-shell .conditioning-close::after { border-radius: 2px; width: 16px; }
+.app-shell .conditioning-clear { padding: 5px 9px; color: var(--pilot-primary); }
+.app-shell .conditioning-option { border-radius: 10px; }
+.app-shell :is(.conditioning-person,.conditioning-score) { border-radius: 8px; background: var(--pilot-card); border-color: var(--pilot-line); }
+.app-shell .conditioning-option:hover :is(.conditioning-person,.conditioning-score) { border-color: var(--pilot-focus); }
+.app-shell .conditioning-radio:checked + :is(.conditioning-person,.conditioning-score) {
+  background: var(--pilot-selected); border-color: var(--pilot-selected-border); color: var(--pilot-primary-pressed); box-shadow: none;
+}
+.app-shell .conditioning-radio:checked + .conditioning-person .conditioning-check { border-color: var(--pilot-primary); }
+
+.app-shell select {
+  appearance: none; min-height: 34px; max-width: 100%; min-width: 0;
+  border: 1px solid var(--select-line, var(--pilot-control-line)); border-radius: var(--pilot-control-radius);
+  padding: 5px 32px 5px 10px; font-size: 13px; line-height: 1.3;
+  color: var(--select-ink, var(--pilot-ink));
+  background-color: var(--select-bg, var(--pilot-card));
+  background-image: var(--select-chevron, var(--pilot-chevron));
+  background-repeat: no-repeat; background-size: 16px 16px; background-position: right 10px center;
+  cursor: pointer;
+}
+.app-shell :is(.exposure-inputs select,.recording-drawer .recording-folder-row select,.conditioning-capture-operator select,.vq-recording select,.language-switch select) {
+  padding-inline: 10px 32px;
+  border: 1px solid var(--select-line, var(--pilot-control-line));
+  border-radius: var(--pilot-control-radius);
+  color: var(--select-ink, var(--pilot-ink)); background: var(--select-chevron, var(--pilot-chevron)) no-repeat right 10px center / 16px 16px var(--select-bg, var(--pilot-card));
+}
+.app-shell select:enabled:hover { background-color: var(--select-hover, var(--pilot-hover)); }
+.app-shell select:enabled:active { background-color: var(--select-hover, var(--pilot-down)); }
+.app-shell select:disabled { opacity: .58; cursor: not-allowed; }
+.app-shell :is(input[type="text"],.recording-note input:not([type]),textarea) {
+  border: 1px solid var(--pilot-control-line); border-radius: var(--pilot-control-radius);
+  background: var(--pilot-card); color: var(--pilot-ink); padding: 8px 10px;
+}
+
+@media (min-width: 901px) {
+  .app-shell {
+    --pilot-shell-gutter: clamp(14px, 2vw, 30px);
+    --pilot-header-height: 64px;
+    padding: 0 var(--pilot-shell-gutter) 24px; gap: 16px; min-height: 790px;
+  }
+  .app-shell .layout { gap: var(--workspace-gap); grid-template-columns: minmax(0, 1fr) clamp(285px, 25vw, 360px); }
+  .app-shell .control-rail {
+    gap: 12px; grid-template-rows: auto auto; align-self: start;
+    padding-inline-start: var(--workspace-gap); border-inline-start: 1px solid var(--pilot-line);
+  }
+  .app-shell .layout .control-rail .voice-panel {
+    padding-block-start: 12px; border-block-start: 1px solid var(--pilot-line);
+  }
+  .app-shell .hero-camera { gap: 10px; }
+  .app-shell:has(.stage-panel.quad-mode) { min-height: 100dvh; }
+  .app-shell .layout:has(> .stage-panel.quad-mode) {
+    --quad-gap: 12px;
+    --quad-preview-space: 0px;
+    --rail-min-width: clamp(285px, 25vw, 360px);
+    --quad-available: calc(100dvh - var(--pilot-header-height) - 16px - 24px - var(--quad-preview-space));
+    --quad-width: calc(max(0px, (var(--quad-available) - var(--quad-gap)) * 4 / 3) + var(--quad-gap));
+    width: 100%;
+    grid-template-columns:
+      min(var(--quad-width), calc(100% - var(--workspace-gap) - var(--rail-min-width)))
+      minmax(0, 1fr);
+  }
+  .app-shell .layout:has(> .stage-panel.quad-mode) .control-rail {
+    align-self: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(170px, 1fr) auto;
+  }
+  .app-shell .layout:has(> .stage-panel.quad-mode) .robot-canvas { height: 100%; }
+  .app-shell .layout:has(> .stage-panel.quad-mode .camera-preview-status) { --quad-preview-space: 28px; }
+  .app-shell .stage-panel .hero-camera { grid-template-rows: minmax(0, 1fr); }
+  .app-shell .stage-panel .hero-camera:has(> .camera-preview-status) { grid-template-rows: auto minmax(0, 1fr); }
+  .app-shell .stage-panel.quad-mode .camera-grid {
+    container-type: size; height: 100%; grid-template-rows: repeat(2, max-content);
+    align-content: start; gap: var(--quad-gap);
+  }
+  .app-shell .stage-panel.quad-mode .camera-grid .mini-camera-card {
+    width: min(100%, max(0px, calc((100cqh - var(--quad-gap)) * 2 / 3)));
+    height: auto; align-self: start;
+  }
+  .app-shell .header-actions .tool-links { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .app-shell .voice-console-layout { column-gap: 10px; row-gap: 12px; }
+}
+
+@media (max-width: 900px) {
+  .app-shell { padding-block-start: 0; padding-inline: var(--pilot-shell-gutter); }
+  .app-shell .exposure-reading { padding-inline: 3px; }
+  .app-shell .exposure-reading strong { font-size: 11px; }
+  .app-shell .camera-name-label { font-size: 10px; padding: 3px 5px; }
+  .app-shell .voice-prompt-panel { padding: 9px 10px; }
+  .app-shell .layout { gap: 14px; }
+  .app-shell .control-rail { gap: 14px; }
+  .app-shell .layout .control-rail :is(.voice-panel,.robot-panel) {
+    padding-block-start: 12px; border-block-start: 1px solid var(--pilot-line);
+  }
+  .app-shell .robot-canvas { height: clamp(205px, 33vh, 270px); }
+  .app-shell :is(.inference-settings-drawer,.motor-drawer) { padding-inline: 12px; }
+}
+@media (max-width: 360px) {
+  .app-shell { --pilot-shell-gutter: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell { --pilot-transition: 0s; --pilot-press-transition: 0s; }
+  .app-shell :is(button,.motor-drawer,.voice-orb), .app-shell .voice-orb::before, .app-shell .voice-orb::after {
+    transition-duration: 0s; animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .app-shell select, .app-shell :is(.exposure-inputs select,.recording-drawer .recording-folder-row select,.conditioning-capture-operator select,.vq-recording select,.language-switch select) {
+    appearance: auto; background-image: none; padding-inline-end: 8px;
+  }
+}
+
+/* Keep task controls and frequently opened panels visible. Group diagnostics separately. */
+.app-shell .pilot-header-actions,
+.app-shell .pilot-controls-heading .pilot-voice-toolbar { display: flex; align-items: center; gap: 7px; }
+.app-shell .pilot-header-actions { flex: none; margin-inline-start: auto; min-width: 0; }
+.app-shell .pilot-header-actions .pilot-header-button {
+  min-height: 38px; gap: 6px; padding: 0 10px; white-space: nowrap;
+}
+.pilot-icon { display: block; flex: none; }
+.app-shell .pilot-header-actions .pilot-header-button > .pilot-icon:first-child { color: currentColor; opacity: .8; }
+.app-shell .pilot-tools { position: relative; }
+.app-shell .app-header:has(.pilot-tools-toggle[aria-expanded="true"]) { z-index: 35; }
+.app-shell .pilot-tools-toggle > .pilot-icon:last-child { width: 14px; height: 14px; opacity: .82; }
+.app-shell .pilot-tools-toggle[aria-expanded="true"] > .pilot-icon:last-child { rotate: 180deg; }
+.app-shell .pilot-tool-popover {
+  position: absolute;
+  inset: calc(100% + 9px) 0 auto auto;
+  width: min(270px, calc(100vw - 36px));
+  padding: 7px;
+  background: var(--pilot-card);
+  border: 1px solid var(--pilot-line);
+  border-radius: 13px;
+  color: var(--pilot-ink);
+  box-shadow: 0 12px 36px #20202035, 0 3px 8px #20202013;
+  z-index: 12;
+}
+.pilot-runtime-status {
+  background: var(--pilot-subtle); border: 1px solid var(--pilot-line); border-radius: 8px;
+  padding: 7px 8px; margin: 0 0 5px; color: var(--pilot-muted); font-size: 12px;
+}
+.pilot-runtime-status > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pilot-runtime-status > div + div { margin-top: 4px; }
+.pilot-runtime-status dd { margin: 0; text-align: end; color: var(--pilot-ink); font-weight: 500; }
+.pilot-runtime-status dd[data-live="true"] { color: var(--pilot-success); }
+.pilot-runtime-alert {
+  position: fixed; inset: calc(var(--pilot-header-height) + 10px) var(--pilot-shell-gutter) auto auto;
+  z-index: 34; width: min(355px, calc(100vw - 2 * var(--pilot-shell-gutter)));
+  display: grid; grid-template-columns: 19px minmax(0, 1fr) auto; align-items: start; gap: 8px;
+  padding: 10px; background: var(--pilot-card); border: 1px solid #dcae83;
+  border-radius: 11px; box-shadow: 0 12px 28px #20202025;
+}
+.pilot-runtime-alert > .pilot-icon { color: var(--pilot-warning); margin-top: 1px; }
+.app-shell .pilot-runtime-alert strong { color: var(--pilot-ink); font-size: 13px; font-weight: 600; }
+.pilot-runtime-alert p { color: var(--pilot-muted); margin: 2px 0 0; font-size: 12px; line-height: 1.4; }
+.app-shell .pilot-runtime-alert .conditioning-close { width: 32px; height: 32px; min-height: 32px; }
+.app-shell .pilot-runtime-alert .conditioning-close::before,
+.app-shell .pilot-runtime-alert .conditioning-close::after { width: 12px; }
+
+.pilot-tool-camera-view {
+  display: flex; justify-content: space-between; align-items: center; gap: 7px;
+  padding: 3px 7px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--pilot-line);
+  color: var(--pilot-muted); font-size: 12px; font-weight: 500;
+}
+.pilot-tool-list { display: grid; gap: 3px; }
+.pilot-tool-list button {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px;
+  align-items: center; text-align: start; min-height: 40px; border-radius: 8px; padding: 5px 7px;
+  color: var(--pilot-ink); background: transparent; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.pilot-tool-list button .pilot-icon { padding: 5px; width: 28px; height: 28px; color: var(--pilot-primary); background: var(--pilot-selected); border-radius: 7px; }
+.pilot-tool-list button:hover { background: var(--pilot-hover); }
+.pilot-tool-list button:active { background: var(--pilot-down); }
+.pilot-tool-list .reads-count { color: var(--pilot-muted); text-align: center; font-size: 12px; }
+.pilot-tool-language {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 7px 2px; margin-top: 6px; border-top: 1px solid var(--pilot-line);
+  color: var(--pilot-muted); font-size: 12px; font-weight: 500;
+}
+.pilot-tool-language select { max-width: 65%; }
+
+.app-shell .control-rail .voice-panel { gap: 10px; }
+.app-shell .pilot-controls-heading { min-height: 34px; gap: 6px 12px; }
+.pilot-voice-toolbar { margin-inline-start: auto; }
+.pilot-voice-status { color: var(--pilot-muted); font-size: 11px; text-align: end; }
+.pilot-voice-status:empty { display: none; }
+.app-shell .pilot-voice-toolbar .voice-orb {
+  display: inline-flex; justify-content: center; align-items: center; gap: 5px;
+  width: auto; height: auto; min-height: 35px; aspect-ratio: auto; padding: 0 9px;
+  border: 1px solid var(--pilot-selected-border); border-radius: var(--pilot-control-radius); box-shadow: none;
+  font-size: 13px; font-weight: 500; white-space: nowrap; transform: none; animation: none;
+}
+.app-shell .pilot-voice-toolbar .voice-orb .pilot-icon { width: 15px; height: 15px; }
+.app-shell .pilot-voice-toolbar .voice-orb:disabled { border-color: var(--pilot-line); opacity: .8; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell .pilot-voice-toolbar .voice-orb.recording {
+    box-shadow: 0 0 0 calc(var(--voice-level) * 6px) color-mix(in srgb, var(--pilot-motion) 28%, transparent);
+  }
+  .app-shell .pilot-voice-toolbar .voice-orb:is(.thinking,.speaking),
+  .app-shell .value-monitor-status .is-live {
+    animation: pilot-activity-pulse 1.4s ease-in-out infinite;
+  }
+  .app-shell .vq-recording-transport:has(button[aria-pressed="true"]) > input {
+    accent-color: var(--pilot-motion);
+  }
+}
+@keyframes pilot-activity-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  55% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--pilot-motion) 28%, transparent); }
+}
+.app-shell .voice-panel .voice-prompt-panel {
+  order: 0; border-inline-start: 3px solid var(--pilot-primary); min-height: 0; padding: 7px 10px; gap: 3px;
+}
+.app-shell .voice-panel .voice-prompt-panel h3 { margin: 0; }
+.app-shell .voice-panel .voice-prompt-panel p { margin: 0; }
+.pilot-task-groups { display: grid; gap: 10px; }
+.pilot-task-group { min-width: 0; }
+.pilot-task-group > h3 {
+  color: var(--pilot-muted); font-size: 12px; font-weight: 500; margin: 0 0 5px;
+}
+.app-shell .pilot-task-group .task-grid.compact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.app-shell .pilot-task-group .task-card:only-child { grid-column: 1 / -1; }
+.app-shell .pilot-task-group .task-grid.compact .task-card {
+  justify-content: flex-start; align-items: center; gap: 8px; text-align: start;
+  min-height: 40px; padding: 5px 8px;
+}
+.pilot-task-symbol {
+  display: grid; place-items: center; width: 25px; height: 25px; border-radius: 6px;
+  flex: none; background: var(--pilot-selected); color: var(--pilot-primary);
+}
+.pilot-task-symbol .pilot-icon { width: 14px; height: 14px; }
+.app-shell .pilot-task-group .task-card[data-task="5"] .pilot-task-symbol { background: #a0273612; color: var(--pilot-danger); }
+.pilot-task-label { display: grid; min-width: 0; gap: 2px; }
+.pilot-task-label small { font-size: 10px; line-height: 1.2; }
+.app-shell .pilot-task-group .task-card strong { overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .app-shell .pilot-header-actions .pilot-header-button { min-height: 36px; }
+  .app-shell .pilot-tool-popover { inset-inline-end: -2px; }
+}
+@media (max-width: 560px) {
+  .app-shell .pilot-header-actions { gap: 5px; }
+  .app-shell .pilot-header-actions .pilot-header-button { min-width: 37px; padding-inline: 7px; }
+  .app-shell .pilot-header-actions .pilot-header-button:not(.pilot-tools-toggle) span {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  .app-shell .pilot-task-group .task-grid.compact .task-card { min-height: 44px; }
+}
+
+.app-shell .exposure-control {
+  container: camera-exposure / inline-size;
+  display: grid; gap: 7px; min-width: 0; padding: 8px;
+  border: 1px solid var(--pilot-selected-border); border-radius: 11px;
+  background: var(--pilot-subtle); color: var(--pilot-ink);
+}
+.exposure-settings {
+  display: flex; flex-wrap: wrap; gap: 5px 8px;
+  align-items: center; min-width: 0;
+}
+.exposure-heading {
+  display: flex; align-items: center; gap: 6px; margin: 0 auto 0 0;
+  font-size: 14px; font-weight: 500;
+}
+.exposure-symbol {
+  display: grid; place-items: center; width: 25px; height: 25px;
+  flex: none; border-radius: 6px; background: var(--pilot-selected); color: var(--pilot-primary);
+}
+.exposure-symbol .pilot-icon { width: 15px; height: 15px; }
+.exposure-label {
+  min-width: 0; color: var(--pilot-muted); font-size: 12px; font-weight: 500; line-height: 1.2;
+}
+.app-shell .exposure-settings select { min-height: 36px; max-width: 156px; font-size: 12px; }
+.app-shell .pilot-segment {
+  display: inline-flex; align-items: center; gap: 3px; min-width: 0; padding: 3px;
+  background: var(--pilot-subtle); border: 1px solid var(--pilot-line); border-radius: 10px;
+}
+.app-shell .pilot-segment button {
+  display: inline-flex; gap: 5px; justify-content: center; align-items: center; white-space: nowrap;
+  border: 1px solid transparent; border-radius: 7px; background: none; color: var(--pilot-muted);
+  min-height: 28px; min-width: 0; padding: 3px 8px; font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.app-shell .pilot-segment button[aria-pressed="true"] {
+  background: var(--pilot-selected); color: var(--pilot-primary-pressed); border-color: var(--pilot-selected-border);
+}
+.app-shell .pilot-segment button:enabled:hover { background: var(--pilot-hover); }
+.app-shell .pilot-segment button[aria-pressed="true"]:enabled:hover { background: var(--pilot-down); }
+.app-shell .pilot-segment button:enabled:active { background: var(--pilot-down); }
+.app-shell .pilot-segment button:disabled { opacity: .55; cursor: not-allowed; }
+.app-shell .pilot-segment .pilot-icon { width: 14px; height: 14px; }
+.app-shell .exposure-status { color: var(--pilot-warning); background: var(--pilot-warning-soft); padding: 3px 6px; border-radius: 5px; }
+.exposure-readouts, .exposure-manual {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 7px 10px;
+}
+.exposure-readouts { min-width: 0; }
+.exposure-readout-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; min-width: 0; }
+.exposure-readout {
+  display: flex; justify-content: space-between; gap: 4px; align-items: baseline; min-width: 0;
+  padding: 5px 7px; min-height: 31px; border: 1px solid var(--pilot-line); border-radius: 7px;
+  background: var(--pilot-card); color: var(--pilot-muted); text-align: start; white-space: nowrap;
+  font-size: 11px; cursor: pointer;
+}
+.exposure-readout strong { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--pilot-ink); }
+.exposure-readout .exposure-unit { padding-inline-start: 2px; font-size: 10px; color: var(--pilot-muted); font-weight: 400; }
+.exposure-readout[aria-pressed="true"] { border-color: var(--pilot-selected-border); background: var(--pilot-selected); }
+.exposure-readout:enabled:hover { background: var(--pilot-hover); border-color: var(--pilot-selected-border); }
+.exposure-readout[aria-pressed="true"]:enabled:hover { background: var(--pilot-down); }
+.exposure-readout:enabled:active { background: var(--pilot-down); }
+.exposure-readout:disabled { opacity: .55; cursor: not-allowed; }
+.exposure-manual { grid-template-columns: max-content minmax(0, 1fr) auto; order: 1; min-width: 0; margin: 0; }
+.exposure-manual input[type="range"] { min-width: 0; width: 100%; padding: 0; margin: 0; }
+.exposure-entry { display: flex; gap: 5px; min-width: 0; }
+.exposure-number { display: flex; align-items: center; gap: 3px; padding: 3px 5px; border-radius: 7px; background: white; border: 1px solid var(--pilot-control-line); }
+.exposure-number input { appearance: textfield; width: 53px; padding: 2px 3px; border: 0; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; color: var(--pilot-ink); }
+.exposure-number input::-webkit-inner-spin-button, .exposure-number input::-webkit-outer-spin-button { appearance: none; }
+.exposure-number:has([aria-invalid="true"]) { border-color: var(--pilot-danger); }
+.exposure-number span { color: var(--pilot-muted); font-size: 11px; }
+.app-shell .exposure-entry button { min-height: 32px; padding: 3px 8px; font-size: 12px; --button-bg: var(--pilot-primary); --button-ink: white; --button-border: var(--pilot-primary); --button-hover: var(--pilot-primary-hover); --button-down: var(--pilot-primary-pressed); }
+.app-shell :is(.camera-preview-status,.exposure-error) {
+  grid-column: 1 / -1; color: var(--pilot-muted); font-size: 12px; overflow-wrap: anywhere;
+}
+.app-shell .exposure-error { color: var(--pilot-danger); order: 2; }
+
+.app-shell .pilot-inline-button,
+.app-shell .vq-recording-buttons button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: normal;
+}
+.app-shell :is(.pilot-inline-button,.vq-recording-buttons) .pilot-icon { width: 15px; height: 15px; }
+.app-shell .vq-recording-buttons button { min-width: 34px; }
+.app-shell .vq-recording-zoom[aria-pressed="true"] { --button-bg: var(--pilot-selected); --button-border: var(--pilot-selected-border); --button-ink: var(--pilot-primary-pressed); }
+.pilot-recording-actions { display: grid; gap: 6px; }
+.app-shell .pilot-recording-actions button { padding: 8px 10px; min-height: 36px; }
+
+@container camera-exposure (max-width: 510px) {
+  .exposure-readouts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .exposure-readout { display: grid; justify-content: stretch; gap: 1px; }
+  .exposure-readout strong { line-height: 1.25; }
+}
+@container camera-exposure (max-width: 370px) {
+  .exposure-heading { flex-basis: 100%; }
+  .app-shell .exposure-settings select { flex: 1; min-width: 0; max-width: 150px; }
+}
+@container camera-exposure (max-width: 280px) {
+  .exposure-readout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exposure-readout { display: flex; justify-content: space-between; }
+  .exposure-manual { grid-template-columns: minmax(0, 1fr) auto; }
+  .exposure-manual .exposure-label { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .app-shell .pilot-segment button { min-height: 33px; }
+  .exposure-settings { justify-content: space-between; }
+  .app-shell .exposure-settings select { flex: 1; min-width: 0; max-width: 150px; }
+  .exposure-readout { min-height: 38px; padding: 3px 5px; }
+  .app-shell .vq-recording-buttons button { min-height: 38px; }
+}
+@media (max-width: 355px) {
+  .app-shell .exposure-settings .pilot-segment button { padding-inline: 5px; }
+}
