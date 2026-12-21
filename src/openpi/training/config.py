@@ -33,6 +33,7 @@ class LeRobotAlohaDataConfig:
     merge_disposal_return: bool = False
     use_action_stage: bool = False
     camera_high_types: dict[str, str] | None = None
+    split_mistake_windows: bool = False
     future_video_cache: str | None = None
     future_video_revisions: str | None = None
 
@@ -5616,7 +5617,7 @@ _CONFIGS.append(
 
 _CONFIGS.append(
     TrainConfig(
-        name="eii_twist_cam4_448_pool256_73repo_stuck20_video_flow_20k_20261221",
+        name="eii_twist_cam4_448_pool256_73repo_split_mistake_video_flow_20k_20261221",
         project_name='openpi',
         exp_name='569f46fc9dd14fe0a982c20778729f35',
         model=pi0_config.Pi0Config(
@@ -5767,6 +5768,7 @@ _CONFIGS.append(
                 'lyl472324464/2026-12-16-real-robot-unscrew-reviewed-1327-ckpt11000-lerobot-without-rinse',
             ],
             dataset_backend="parquet",
+            split_mistake_windows=True,
             future_video_cache="/data/eii-platform/training-users/lyl/runs/569f46fc9dd14fe0a982c20778729f35/future-video",
             future_video_revisions="src/openpi/training/manifests/eii_twist_cam4_448_pool256_73repo_stuck5_video_flow_20k_20261221.json",
             use_action_loss_mask=True,
@@ -5870,7 +5872,8 @@ _CONFIGS.append(
             "padding_mask_metadata_key": "mask_padded_actions",
             "dataset_mixture": "twist73_bottle_stuck_weight20_only_twist_cap_weight5_tilt_grasp_weight10",
             "video_flow_source_commit": "4f31391ddf954b4c28aff97bb15ef1139b9f1927",
-            "video_target_boundary": "episode_and_mistake",
+            "video_target_boundary": "wan_causal_mistake_span",
+            "split_mistake_windows": True,
             "native_config": True,
             "dataset_backend": "parquet",
         },

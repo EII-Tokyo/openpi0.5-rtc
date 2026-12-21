@@ -86,6 +86,7 @@ class Observation(Generic[ArrayT]):
     action_loss_mask: at.Bool[ArrayT, "*b ah"] | None = None
     # Optional future-video supervision, supplied by the training data loader only.
     future_video_latents: at.Float[ArrayT, "*b v vt vh vw vc"] | None = None
+    split_window_scale: at.Float[ArrayT, "*b"] | None = None
     future_video_mask: at.Bool[ArrayT, "*b v vt"] | None = None
 
     @classmethod
@@ -108,6 +109,7 @@ class Observation(Generic[ArrayT]):
             token_loss_mask=data.get("token_loss_mask"),
             action_loss_mask=data.get("action_loss_mask"),
             future_video_latents=data.get("future_video_latents"),
+            split_window_scale=data.get("split_window_scale"),
             future_video_mask=data.get("future_video_mask"),
         )
 

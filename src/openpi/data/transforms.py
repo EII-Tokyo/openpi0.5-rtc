@@ -597,7 +597,7 @@ class AlohaTransformPipeline:
             structure["subtask_instruction"] = "subtask_instruction"
         optional_keys = ("operator", "rating", "rating_is_valid", "camera_low_position",
                          "joint_position_history", "long_memory", "action_loss_mask", "current_task",
-                         "future_video_latents", "future_video_mask")
+                         "future_video_latents", "future_video_mask", "split_window_scale")
         if self.long_memory is not None and self.long_memory.task_only:
             structure["current_task"] = "current_task"
         if self.long_memory is not None and self.long_memory.separate_mistake_line:
@@ -772,6 +772,7 @@ class AlohaTransformPipeline:
             action_loss_mask=observation.action_loss_mask,
             future_video_latents=observation.future_video_latents,
             future_video_mask=observation.future_video_mask,
+            split_window_scale=observation.split_window_scale,
         )
 
 

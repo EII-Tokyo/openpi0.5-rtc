@@ -160,8 +160,7 @@ def test_rtc_clean_prefix_and_union_of_excluded_loss_positions(rtc, use_action_m
         expected_valid[0, [5, 14]] = False
     _, noise_rng, _ = jax.random.split(rng, 3)
     base_loss = np.asarray(jnp.mean((jax.random.normal(noise_rng, actions.shape) - actions) ** 2, axis=-1))
-    scale = 50 / expected_valid.sum() if use_action_mask else 1.0
-    np.testing.assert_allclose(loss, np.where(expected_valid, base_loss * scale, 0.0), rtol=1e-6)
+    np.testing.assert_allclose(loss, np.where(expected_valid, base_loss, 0.0), rtol=1e-6)
 
 
 def test_repack_and_aloha_preserve_full_vector():
@@ -201,7 +200,7 @@ def test_long_memory_keeps_unlabeled_and_tail_starts_in_training_episodes(tmp_pa
         ]}},
     }))
     settings = types.SimpleNamespace(
-        summary_cache_path=str(cache), split_seed=20261119,
+        summary_cache_path=str(cache), split_seed=20261119, task_only=False, six_task_catalog=False, separate_mistake_line=False,
         memory_dropout_probability=0., subtask_dropout_probability=0., bottle_description_dropout_probability=0.,
     )
     samples = [{key: values[i] for key, values in table.items()} | {"index": i} for i in range(20)]
@@ -223,6 +222,7 @@ def test_unlabeled_starts_supervise_only_their_action_segment(mask_padding):
     from openpi.data.parquet_schema import subtask_bounds
 
     repo = object.__new__(ParquetRepo)
+    repo.action_stages = None
     repo.labels = ["unscrew"] * 3 + [""] * 3 + ["dispose"] * 3 + [""] * 3
     repo.hf_dataset = dict(episode_index=np.zeros(12, dtype=int), frame_index=np.arange(12),
                            timestamp=np.arange(12), subtask=repo.labels, task_index=np.zeros(12, dtype=int))
@@ -241,3 +241,25 @@ def test_unlabeled_starts_supervise_only_their_action_segment(mask_padding):
         assert sample["index"] == index
         assert sample["action_loss_mask"].tolist() == [True] * count + [False] * (5 - count)
         assert sample["action"].ravel().tolist() == [min(i, 11) for i in range(index, index + 5)]
+
+
+def test_masked_inputs_have_no_action_information_and_no_inverse_count():
+    import dataclasses
+    tiny = loss_fixture(False)
+    original = tiny.embed_suffix
+    seen = []
+    def record(obs, x, t):
+        seen.append(np.asarray(x))
+        return original(obs, x, t)
+    tiny.embed_suffix = record
+    rng = jax.random.key(12)
+    a = jnp.ones((1, 50, 4))
+    mask = jnp.arange(50)[None, :] == 0
+    def loss(actions, valid):
+        obs = dataclasses.replace(make_observation(valid), split_window_scale=jnp.array([1.1]))
+        return Pi0.compute_loss(tiny, rng, obs, actions, train=True)
+    first = loss(a, mask)
+    second = loss(a.at[:, 1:].set(123), mask)
+    np.testing.assert_array_equal(first, second)
+    np.testing.assert_array_equal(seen[0], seen[1])
+    np.testing.assert_allclose(first + loss(a, ~mask), loss(a, mask | ~mask))

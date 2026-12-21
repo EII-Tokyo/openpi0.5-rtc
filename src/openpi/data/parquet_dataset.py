@@ -257,7 +257,8 @@ class ParquetDataset:
 
     def __init__(self, repo_ids, cameras, horizon, *, mask_subtask_boundaries=True, merge_disposal_return=False,
                  use_action_stage=False, six_task_catalog=False, mistake_only=False,
-                 camera_high_types=None, future_video_cache=None, future_video_revisions=None):
+                 camera_high_types=None, split_mistake_windows=False, future_video_cache=None, future_video_revisions=None,
+                 defer_cache_open_for_audit=False):
         if not repo_ids or horizon <= 0:
             raise ValueError("Expected at least one repo and a positive action horizon")
         root = Path(os.environ.get("OPENPI_DATASET_ROOT") or os.environ["HF_LEROBOT_HOME"])
@@ -268,18 +269,30 @@ class ParquetDataset:
             for repo in dict.fromkeys(repo_ids)
         }
         self._future_video = {}
+        self._pending_video = {}
         if future_video_cache is not None:
             from openpi.data.future_video import LatentCache, twist_cache_identity
 
             revisions = json.loads(Path(future_video_revisions).read_text())
             if unique.keys() != revisions.keys():
                 raise ValueError("Future video revisions must cover exactly the configured repos")
-            self._future_video = {
-                repo_id: LatentCache(Path(future_video_cache), twist_cache_identity(repo, revisions[repo_id]))
-                for repo_id, repo in unique.items()
-            }
+            for repo_id, repo in unique.items():
+                args = Path(future_video_cache), twist_cache_identity(repo, revisions[repo_id])
+                if defer_cache_open_for_audit:
+                    # The CPU audit can visit sealed repos while other repos are encoding.
+                    # The trainer always opens and validates every cache immediately.
+                    self._pending_video[repo_id] = args
+                else:
+                    self._future_video[repo_id] = LatentCache(*args)
         self._datasets = [unique[repo] for repo in repo_ids]
-        self.ends = np.cumsum([len(repo) for repo in self._datasets])
+        self.windows = {}
+        if split_mistake_windows:
+            from openpi.data.mistake_windows import MistakeWindows
+
+            self.windows = {name: MistakeWindows(repo, horizon) for name, repo in unique.items()}
+        self.ends = np.cumsum([len(self.windows.get(repo.repo_id, repo)) for repo in self._datasets])
+        # One constant for the entire weighted mixture, not a per-mask correction.
+        self.window_scale = np.float32(self.ends[-1] / sum(map(len, self._datasets)))
         self.horizon = horizon
         self.mask_subtask_boundaries = mask_subtask_boundaries
 
@@ -292,13 +305,23 @@ class ParquetDataset:
             raise IndexError(index)
         repo = bisect_right(self.ends, index)
         local = index - (int(self.ends[repo - 1]) if repo else 0)
-        sample = self._datasets[repo].sample(local, self.horizon,
-                                              mask_subtask_boundaries=self.mask_subtask_boundaries)
+        source = self._datasets[repo]
+        if self.windows:
+            local, label, valid, ownership = self.windows[source.repo_id].masks(local)
+        sample = source.sample(local, self.horizon, mask_subtask_boundaries=self.mask_subtask_boundaries)
+        if self.windows:
+            sample.update(mistake=label, action_loss_mask=valid, split_window_scale=self.window_scale)
+        if source.repo_id in self._pending_video:
+            from openpi.data.future_video import LatentCache
+
+            self._future_video[source.repo_id] = LatentCache(*self._pending_video[source.repo_id])
+            del self._pending_video[source.repo_id]
         if self._future_video:
-            source = self._datasets[repo]
             cache = self._future_video[source.repo_id]
-            stage_end = int(source.stage_end[local]) if source.mistake_only else None
+            stage_end = int(source.stage_end[local]) if source.mistake_only and not self.windows else None
             latents, mask = cache.sample(int(sample["episode_index"]), local, target_stop=stage_end)
+            if self.windows:
+                mask &= ownership
             sample.update(future_video_latents=latents, future_video_mask=mask)
         sample["dataset_index"] = repo
         return sample

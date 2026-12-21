@@ -267,6 +267,12 @@ class Pi0(_model.BaseModel):
             x_t = time_expanded * noise + (1 - time_expanded) * actions
             timestep = time
 
+        if observation.split_window_scale is not None:
+            if rtc_prefix_mask is not None or observation.action_loss_mask is None:
+                raise ValueError("Split Mistake supervision requires a mask and no RTC prefix")
+            # Prevent bidirectional attention from seeing other labels' clean targets.
+            x_t = jnp.where(observation.action_loss_mask[..., None], x_t, noise)
+
         # one big forward pass of prefix + suffix at once
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
         suffix_tokens, suffix_mask, suffix_ar_mask, adarms_cond = self.embed_suffix(observation, x_t, timestep)
@@ -314,10 +320,12 @@ class Pi0(_model.BaseModel):
             valid = ~rtc_prefix_mask if valid is None else valid & ~rtc_prefix_mask
         if valid is not None:
             loss = jnp.where(valid, loss, 0.0)
-            if observation.action_loss_mask is not None:
-                # The trainer takes mean(loss): normalize over supervised positions only.
-                count = jnp.sum(valid, axis=-1, keepdims=True)
-                loss = loss * (self.action_horizon / jnp.maximum(count, 1))
+        if observation.split_window_scale is not None:
+            # Undo the change in sampling denominator once for both objectives.
+            # A 1/49 split still contributes 1/50 and 49/50 of the action window.
+            loss *= observation.split_window_scale[..., None]
+            if video_loss is not None:
+                video_loss *= observation.split_window_scale
         return loss, video_loss
 
     @override
