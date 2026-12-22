@@ -1,6 +1,6 @@
 import { MotorReads, type MotorReadHealth } from './MotorReads'
 import { PilotIcon } from './components/PilotIcon'
-import { SolFastControl } from './components/SolFastControl'
+import { PilotSettings } from './PilotSettings'
 import { useEffect, useRef, useState } from 'react'
 import { ActionDrawer } from './components/ActionDrawer'
 import { InferenceMonitorDrawer, inferenceMonitorTitle } from './InferenceMonitorDrawer'
@@ -79,6 +79,23 @@ export default function App() {
   const [language, setLanguage] = useState<AppLanguage>('en')
   const [dispatchError, setDispatchError] = useState('')
   const [cameraView, setCameraView] = useState<'focus' | 'quad'>('quad')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  useEffect(() => {
+    if (settingsOpen) return
+    let active = true
+    let timer: number
+    async function refresh() {
+      try {
+        const res = await fetch('/api/value-monitor/settings', {cache:'no-store', signal:AbortSignal.timeout(4000)})
+        if (!res.ok) return
+        const {layout} = await res.json()
+        if (active && (layout === 'focus' || layout === 'quad')) setCameraView(layout)
+      } catch { /* Keep the last acknowledged layout during reconnects. */ }
+      finally { if (active) timer = window.setTimeout(refresh, 3000) }
+    }
+    void refresh()
+    return () => { active = false; clearTimeout(timer) }
+  }, [settingsOpen])
   const [toolsOpen, setToolsOpen] = useState(false)
   const toolsRoot = useRef<HTMLDivElement>(null)
   const toolsButton = useRef<HTMLButtonElement>(null)
@@ -193,7 +210,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (toolsOpen || motorDrawerOpen || actionDrawerOpen || motorReadsOpen
+      if (settingsOpen || toolsOpen || motorDrawerOpen || actionDrawerOpen || motorReadsOpen
         || conditioningDrawerOpen || recordingDrawerOpen || runtimeParametersOpen) return
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
       const active = document.activeElement
@@ -221,7 +238,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [language, t.dispatchFailed, conditioningDrawerOpen, recordingDrawerOpen, runtimeParametersOpen, motorDrawerOpen, actionDrawerOpen, motorReadsOpen, toolsOpen, state.robot.task_mode])
+  }, [language, t.dispatchFailed, conditioningDrawerOpen, recordingDrawerOpen, runtimeParametersOpen, motorDrawerOpen, actionDrawerOpen, motorReadsOpen, toolsOpen, settingsOpen, state.robot.task_mode])
 
   return (
     <div className="app-shell">
@@ -254,21 +271,11 @@ export default function App() {
                 <div><dt>{isLive ? statusText.mode : statusText.lastMode}</dt>
                   <dd>{age === null ? '—' : runtimeModeLabel(state.robot.mode, language)}</dd></div>
               </dl>
-              <div className="pilot-tool-camera-view">
-                <span id="pilot-camera-view-title">{language === 'ja' ? 'カメラ表示' : 'Camera view'}</span>
-                <div className="pilot-segment" role="group" aria-labelledby="pilot-camera-view-title">
-                  {(['focus', 'quad'] as const).map(view => (
-                    <button key={view} type="button" aria-pressed={cameraView === view} onClick={() => {
-                      setCameraView(view)
-                      setToolsOpen(false)
-                      toolsButton.current?.focus()
-                    }}>
-                      <PilotIcon name={view} />{view === 'focus' ? t.cameraFocus : t.cameraQuad}
-                    </button>
-                  ))}
-                </div>
-              </div>
               <div className="pilot-tool-list">
+                <button type="button" aria-haspopup="dialog" aria-controls="pilot-settings"
+                  onClick={() => { setToolsOpen(false); setSettingsOpen(true) }}>
+                  <PilotIcon name="tools" /><span>{language === 'ja' ? '設定' : 'Settings'}</span>
+                </button>
                 <button type="button" onClick={() => { setToolsOpen(false); setMotorDrawerOpen(true) }}>
                   <PilotIcon name="motors" /><span>{language === 'ja' ? 'モーター' : 'Motors'}</span>
                 </button>
@@ -329,9 +336,11 @@ export default function App() {
 
         </aside>
       </main>
+      {settingsOpen && <PilotSettings language={language} cameraView={cameraView}
+        changeView={setCameraView}
+        close={() => { setSettingsOpen(false); toolsButton.current?.focus() }} />}
       <RuntimeParametersDrawer language={language} open={runtimeParametersOpen} onClose={() => { setRuntimeParametersOpen(false); toolsButton.current?.focus() }} />
       <InferenceMonitorDrawer language={language} inferencePrompt={state.robot.inference_prompt} runtimeMode={state.robot.mode}
-        controls={<SolFastControl language={language} />}
         initialRecordings={reviewLink.open} initialRollout={reviewLink.rollout}
         open={conditioningDrawerOpen} onClose={() => {
           setConditioningDrawerOpen(false)
