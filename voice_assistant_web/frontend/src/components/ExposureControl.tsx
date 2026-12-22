@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiBase } from '../services/api'
 import { AppLanguage, translations } from '../i18n'
-import { PilotIcon } from './PilotIcon'
 
 type CameraExposure = { exposure_ms: number; auto_exposure: boolean; gain: number; min_ms: number; max_ms: number; writable: boolean; auto_exposure_writable: boolean }
 type Snapshot = { cameras: Record<string, CameraExposure> }
@@ -13,7 +12,7 @@ const cameras = [
   ['cam_left_wrist', 'leftWrist'], ['cam_right_wrist', 'rightWrist'],
 ] as const
 
-export function ExposureControl({ language }: { language: AppLanguage }) {
+export function ExposureControl({ language, available, highAvailable }: { language: AppLanguage, available: boolean, highAvailable: boolean }) {
   const ja = language === 'ja'
   const t = translations[language]
   const [target, setTarget] = useState('all')
@@ -50,8 +49,9 @@ export function ExposureControl({ language }: { language: AppLanguage }) {
         const change = pending.current
         pending.current = null
         generation.current++
-        const response = await fetch(`${apiBase}/api/cameras/exposure`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
+        const response = await fetch('/api/value-monitor/settings', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Pilot-Settings': '1' },
+          body: JSON.stringify({exposure:change}),
           signal: AbortSignal.timeout(10000),
         })
         const data = await response.json()
@@ -100,21 +100,26 @@ export function ExposureControl({ language }: { language: AppLanguage }) {
           accept(data)
           setError('')
         }
-      } catch (err) { if (alive.current && version === generation.current) setError(String(err)) }
+      } catch {
+        if (alive.current && version === generation.current) setSnapshot(null)
+      }
     }
     void refresh()
     const interval = window.setInterval(() => { void refresh() }, 10000)
     return () => { alive.current = false; pending.current = null; window.clearInterval(interval); window.clearTimeout(timer.current) }
   }, [accept])
 
+  const unsupported = (name: string) => !available || !snapshot || (name === 'all'
+    ? !highAvailable || cameras.some(([id]) => !snapshot.cameras[id]?.auto_exposure_writable)
+    : (name === 'cam_high' && !highAvailable) || !snapshot.cameras[name]?.auto_exposure_writable)
   const selected = snapshot ? (target === 'all' ? Object.values(snapshot.cameras) : [snapshot.cameras[target]].filter(Boolean)) : []
   const min = selected.length ? Math.max(...selected.map(c => c.min_ms)) : 1
   const max = selected.length ? Math.min(...selected.map(c => c.max_ms)) : 165
   const anyAuto = selected.some(c => c.auto_exposure)
   const allAuto = selected.length > 0 && selected.every(c => c.auto_exposure)
   const mixed = selected.some(c => c.auto_exposure !== selected[0]?.auto_exposure || (!anyAuto && c.exposure_ms !== selected[0]?.exposure_ms))
-  const disabled = !selected.length || min > max || selected.some(c => !c.writable)
-  const autoDisabled = !selected.length || saving || selected.some(c => !c.auto_exposure_writable)
+  const disabled = unsupported(target) || !selected.length || min > max || selected.some(c => !c.writable)
+  const autoDisabled = unsupported(target) || !selected.length || saving || selected.some(c => !c.auto_exposure_writable)
   const inputLabel = ja ? '露光時間（ミリ秒）' : 'Exposure time in milliseconds'
   const inputValue = typedExposure === null ? draft : Number(typedExposure)
   const invalidInput = typedExposure !== null && (!typedExposure.trim()
@@ -145,69 +150,68 @@ export function ExposureControl({ language }: { language: AppLanguage }) {
   const canApply = !disabled && !saving && !invalidInput && (typedExposure !== null || mixed)
     && (inputValue !== draft || mixed)
 
-  return <section className="exposure-control" aria-labelledby="camera-exposure-heading">
-    <div className="exposure-settings">
-      <h3 id="camera-exposure-heading" className="exposure-heading">
-        <span className="exposure-symbol"><PilotIcon name="exposure" /></span>
-        {ja ? 'カメラ露光' : 'Camera exposure'}
-      </h3>
-      <select aria-label={ja ? '調整するカメラ' : 'Camera to adjust'} value={target} disabled={saving}
+  const mixedModes = anyAuto && !allAuto
+  return <section aria-labelledby="camera-exposure-heading">
+    <h3 id="camera-exposure-heading">{ja ? 'カメラ露光' : 'Camera exposure'}</h3>
+    <div className="pilot-setting-row">
+      <label htmlFor="pilot-exposure-camera">{ja ? '対象カメラ' : 'Camera'}</label>
+      <select id="pilot-exposure-camera" value={target} disabled={saving || !available || !snapshot}
         onChange={event => chooseCamera(event.target.value)}>
-        <option value="all">{ja ? '全カメラ' : 'All cameras'}</option>
-        {cameras.map(([key, label]) => <option key={key} value={key}>{t[label]}</option>)}
+        <option value="all" disabled={unsupported("all")}>{ja ? '全カメラ' : 'All cameras'}</option>
+        {cameras.map(([key, label]) => <option key={key} value={key} disabled={unsupported(key)}>{t[label]}</option>)}
       </select>
-      <div className="pilot-segment exposure-mode" role="group" aria-label={ja ? '露光モード' : 'Exposure mode'}>
+    </div>
+    <div className="pilot-setting-row">
+      <span id="pilot-exposure-mode">{ja ? '露光モード' : 'Mode'}</span>
+      <div className="pilot-segment" role="group" aria-labelledby="pilot-exposure-mode">
         <button type="button" disabled={autoDisabled} aria-pressed={allAuto} onClick={() => changeMode(true)}>
           {ja ? '自動' : 'Auto'}
         </button>
         <button type="button" disabled={autoDisabled} aria-pressed={selected.length > 0 && !anyAuto}
           onClick={() => changeMode(false)}>{ja ? '手動' : 'Manual'}</button>
       </div>
-      {(saving || !snapshot || mixed) && <span role="status" className="exposure-status">
-        {saving ? (ja ? '適用中…' : 'Applying…')
-          : !snapshot ? (ja ? '読み込み中…' : 'Reading…') : (ja ? '設定がカメラごとに異なります' : 'Mixed')}
-      </span>}
     </div>
-
-    <div className="exposure-readouts">
-      <span className="exposure-label exposure-actual-label">{ja ? '実測露光時間' : 'Frame exposure'}</span>
-      <div className="exposure-readout-grid" role="group" aria-label={ja ? '各カメラの実測露光時間' : 'Actual frame exposure by camera'}>
-        {cameras.map(([name, label], index) => {
-          const frame = actual?.cameras[name]
-          const measured = frame?.fresh && frame.actual_exposure_ms !== null
-            ? frame.actual_exposure_ms.toFixed(2) : null
-          const unavailable = ja ? '計測値なし' : 'No fresh reading'
-          const title = `${t[label]} · ${measured === null ? unavailable : `${measured} ms`}`
-          return <button className="exposure-readout" type="button" key={name} disabled={saving}
-            aria-pressed={target === name} title={title}
-            aria-label={`${ja ? 'カメラを選択' : 'Select camera'} · ${title}`} onClick={() => chooseCamera(name)}>
-            <span>{shortNames[index]}</span>
-            <strong>{measured ?? '—'}{measured !== null && <span className="exposure-unit">ms</span>}</strong>
-          </button>
-        })}
-      </div>
-    </div>
-
-    {selected.length > 0 && !anyAuto && <form className="exposure-manual" onSubmit={event => {
+    {selected.length > 0 && !anyAuto && <form onSubmit={event => {
       event.preventDefault()
       if (canApply) changed(inputValue, true)
     }}>
-      <label htmlFor="exposure-slider" className="exposure-label">{ja ? '露光時間の設定' : 'Set exposure'}</label>
-      <input id="exposure-slider" type="range" min={min} max={max} step="1" value={draft}
+      <div className="pilot-setting-row">
+        <label htmlFor="pilot-exposure-ms">{ja ? '露光時間' : 'Exposure time'}</label>
+        <div className="pilot-time">
+          <input id="pilot-exposure-ms" aria-invalid={invalidInput} type="number" inputMode="decimal"
+            min={min} max={max} step="any" value={typedExposure ?? draft}
+            disabled={disabled || saving} onChange={event => setTypedExposure(event.target.value)} />
+          <span>ms</span>
+          <button type="submit" className="ghost-button" disabled={!canApply}>{ja ? '適用' : 'Apply'}</button>
+        </div>
+      </div>
+      <input className="pilot-exposure-range" type="range" min={min} max={max} step="1" value={draft}
         aria-label={inputLabel} aria-valuetext={`${draft} ms`} disabled={disabled}
         onPointerDown={() => { dragging.current = true }} onPointerUp={() => { dragging.current = false; void flush() }}
         onPointerCancel={() => { dragging.current = false; void flush() }} onBlur={() => { dragging.current = false; void flush() }}
         onChange={event => changed(Number(event.target.value))} />
-      <div className="exposure-entry">
-        <label className="exposure-number">
-          <input aria-label={inputLabel} aria-invalid={invalidInput} type="number" inputMode="decimal"
-            min={min} max={max} step="any" value={typedExposure ?? draft}
-            disabled={disabled || saving} onChange={event => setTypedExposure(event.target.value)} />
-          <span>ms</span>
-        </label>
-        <button type="submit" className="ghost-button" disabled={!canApply}>{ja ? '適用' : 'Apply'}</button>
-      </div>
     </form>}
-    {error && <small className="exposure-error" role="alert">{ja ? 'カメラの露光設定を処理できませんでした。 ' : ''}{error}</small>}
+    {unsupported(target) && <p>{ja ? 'このカメラの露光は変更できません。' : 'Exposure unavailable for this selection.'}</p>}
+    {!unsupported(target) && (saving || mixed) && <p role="status">
+      {saving ? (ja ? '適用中…' : 'Applying…')
+        : !snapshot ? (ja ? '読み込み中…' : 'Reading…')
+        : mixedModes ? (ja ? 'カメラごとにモードが異なります' : 'Cameras use different modes.')
+        : (ja ? 'カメラごとに露光時間が異なります' : 'Exposure times differ across cameras.')}
+    </p>}
+    <p id="pilot-exposure-live">{ja ? '実測露光時間' : 'Live exposure'}</p>
+    <div className="pilot-exposure-live" role="group" aria-labelledby="pilot-exposure-live">
+      {cameras.map(([name, label], index) => {
+        const frame = actual?.cameras[name]
+        const measured = !unsupported(name) && frame?.fresh && frame.actual_exposure_ms !== null
+          ? frame.actual_exposure_ms.toFixed(2) : null
+        const title = t[label] + ' · ' + (measured === null ? (ja ? '計測値なし' : 'No fresh reading') : measured + ' ms')
+        return <button type="button" key={name} disabled={saving || unsupported(name)} aria-pressed={target === name}
+          title={title} aria-label={title} onClick={() => chooseCamera(name)}>
+          <span>{shortNames[index]}</span>
+          <span>{measured === null ? '—' : measured + ' ms'}</span>
+        </button>
+      })}
+    </div>
+    {error && <p className="error-text" role="alert">{error}</p>}
   </section>
 }
