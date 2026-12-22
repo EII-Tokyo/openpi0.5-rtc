@@ -44,6 +44,7 @@ export function ValueMonitorPanel({ open, language }: { open: boolean; language:
     if (!open) return
     let active = true
     let after = 0
+    let pollingMs = 250
     let timer: ReturnType<typeof setTimeout>
     let request: AbortController
     async function refresh() {
@@ -54,6 +55,13 @@ export function ValueMonitorPanel({ open, language }: { open: boolean; language:
         if (!response.ok) throw new Error('Value monitor unavailable')
         const data: Snapshot = await response.json()
         if (active) {
+          pollingMs = data.status === 'off' ? 2500 : 250
+          if (data.status === 'off') {
+            after = 0
+            setSnapshot({...data, points: [], origin: null})
+            setUnreachable(false)
+            return
+          }
           after = Math.max(after, ...data.points.map(point => point.id))
           setSnapshot(previous => {
             const cutoff = data.server_unix - WINDOW_SECONDS
@@ -71,7 +79,7 @@ export function ValueMonitorPanel({ open, language }: { open: boolean; language:
         if (active) setUnreachable(true)
       } finally {
         clearTimeout(deadline)
-        if (active) timer = setTimeout(refresh, 250)
+        if (active) timer = setTimeout(refresh, pollingMs)
       }
     }
     void refresh()
@@ -86,7 +94,8 @@ export function ValueMonitorPanel({ open, language }: { open: boolean; language:
   const latest = points[points.length - 1]
   const state = snapshot?.status ?? 'ready'
   const isLive = Boolean(!unreachable && state === 'live' && latest && snapshot && snapshot.server_unix - latest.observed_unix < 4)
-  const status = unreachable ? t.unreachable : state.startsWith('stale:') ? `${t.stale} · ${state.slice(6)}`
+  const status = unreachable ? t.unreachable : state === 'off'
+    ? (language === 'ja' ? 'オフ · ツール → 設定' : 'Off · Tools → Settings') : state.startsWith('stale:') ? `${t.stale} · ${state.slice(6)}`
     : state === 'loading' ? t.loading : state === 'camera_skew' ? t.skew : state.endsWith('error') || state === 'gpu_memory' ? t.error
     : isLive ? t.live : t.waiting
   const benchmark = snapshot?.replay_benchmark
