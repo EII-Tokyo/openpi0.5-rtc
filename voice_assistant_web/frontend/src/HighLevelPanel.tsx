@@ -1,3 +1,4 @@
+import { ActiveCheckpoint } from './ActiveCheckpoint'
 import { useEffect, useState } from 'react'
 import { apiBase } from './services/api'
 import { runtimeModeLabel } from './i18n'
@@ -29,6 +30,9 @@ export function HighLevelPanel({ language, open, inferencePrompt, runtimeMode, c
  const awaitingInference = ui('Awaiting inference…', '推論の開始待ち…')
  const reasonLabel = (reason?: string | null) => {
   if (!reason || reason === 'applied' || reason === 'awaiting_application') return '—'
+  if (reason === 'api_deadline') return t.api_over_deadline
+  if (reason === 'superseded') return t.superseded_by_newer_reply
+  if (reason === 'episode_reset' || reason === 'episode_idle') return t.episode_reset_or_closed
   const label = t[reason as keyof typeof t]
   return typeof label === 'string' ? label : reason
  }
@@ -64,19 +68,30 @@ export function HighLevelPanel({ language, open, inferencePrompt, runtimeMode, c
    </dl>
    <section className="high-level-low-prompt">
     <h3>{ui('Latest model input', '直近のモデル入力')}</h3>
-    <pre className="inference-prompt-text">{inferencePrompt || awaitingInference}</pre>
+    <><ActiveCheckpoint /><pre className="inference-prompt-text">{inferencePrompt || awaitingInference}</pre></>
    </section>
   </section>
  }
  const age = snapshot.observation_unix ? Math.max(0, now - snapshot.observation_unix) : null
- const displayStatus = sorting && snapshot.status === 'paused' ? labels.paused : t.modes[snapshot.status as keyof typeof t.modes] ?? snapshot.status ?? t.none
+ // The monitor's top-level applied flag describes the retained task, not the last reply.
+ const history = snapshot.recent_results ?? []
+ const latest = history[history.length - 1]
+ const idle = snapshot.binary_current_task && runtimeMode === 'waiting' && !snapshot.inflight
+ const outcome = (row: Result) => row.status === 'error' ? t.failed
+   : row.applied === true ? t.applied : row.applied === false ? t.ignored : t.pendingDecision
+ const returnedTime = (unix?: number | null) => {
+  if (!unix) return '—'
+  const date = new Date(unix * 1000)
+  return date.toDateString() === new Date(now * 1000).toDateString() ? date.toLocaleTimeString() : date.toLocaleString()
+ }
+ const displayStatus = idle ? t.modes.idle : sorting && snapshot.status === 'paused' ? labels.paused : t.modes[snapshot.status as keyof typeof t.modes] ?? snapshot.status ?? t.none
  return <section className="high-level-panel high-level-drawer-body" aria-label={t.title}>
   <div className="panel-header">
    <p className="eyebrow">{snapshot.model ?? 'Sol'} · {checkpoint} {snapshot.checkpoint_step ?? '—'}</p>
    <span className="status-pill">{displayStatus}</span>
   </div>
   {!sorting && !snapshot.task_only && controls}
-  {snapshot.result_from_previous_episode && <p className="high-level-note">{t.previous}</p>}
+  {(snapshot.result_from_previous_episode || (idle && latest)) && <p className="high-level-note">{t.previous}</p>}
   {networkError && <p role="alert" className="error-text">{t.unavailable}</p>}
   {snapshot.error && <p role="alert" className="error-text">{snapshot.error}</p>}
   {sorting ? <>
@@ -88,16 +103,21 @@ export function HighLevelPanel({ language, open, inferencePrompt, runtimeMode, c
    <h3>{labels.reply}</h3>
    {sorting.error && <p role="alert" className="error-text">{sorting.error}</p>}
    <pre className="inference-prompt-text">{sorting.result ? JSON.stringify(sorting.result, null, 2) : t.none}</pre>
-  </> : <dl className="high-level-fields"><div><dt>{t.task}</dt><dd>{snapshot.current_task || t.none}</dd></div>{snapshot.task_only && <div><dt>{ui('Mistake', '失敗動作（Mistake）')}</dt><dd>{snapshot.mistake}</dd></div>}{!snapshot.binary_current_task && !snapshot.task_only && <><div><dt>{t.bottle}</dt><dd>{snapshot.bottle_description || t.empty}</dd></div><div><dt>{t.memory}</dt><dd>{snapshot.memory || t.empty}</dd></div></>}</dl>}
+  </> : <dl className="high-level-fields"><div><dt>{t.task}</dt><dd>{snapshot.current_task || t.none}</dd></div>{snapshot.task_only && snapshot.mistake != null && <div><dt>{ui('Mistake', '失敗動作（Mistake）')}</dt><dd>{snapshot.mistake}</dd></div>}{!snapshot.binary_current_task && !snapshot.task_only && <><div><dt>{t.bottle}</dt><dd>{snapshot.bottle_description || t.empty}</dd></div><div><dt>{t.memory}</dt><dd>{snapshot.memory || t.empty}</dd></div></>}</dl>}
   <div className="high-level-metrics">{sorting ? <>
    <span>{t.apiLatency}: {seconds(snapshot.api_latency_seconds)}</span>
    {snapshot.applied != null && <span>{snapshot.applied ? t.applied : t.ignored}</span>}
-  </> : <><span>{t.interval}: {snapshot.request_interval_seconds ?? '—'}s</span>{snapshot.current_task && <span>{snapshot.applied === true ? t.applied : snapshot.applied === false ? t.ignored : t.pendingDecision}</span>}<span>{t.apiLatency}: {seconds(snapshot.api_latency_seconds ?? snapshot.latency_seconds)}</span><span>{t.endToEnd}: {seconds(snapshot.end_to_end_seconds)}</span><span>{t.age}: {age === null ? '—' : `${age.toFixed(1)}s`}</span><span>{t.pending}: {snapshot.inflight ?? 0}</span><span>{t.discarded}{snapshot.binary_current_task ? ' (20)' : ''}: {snapshot.discarded ?? 0}</span></>}</div>
+  </> : <>
+   {snapshot.service_tier && <span>{snapshot.service_tier === 'fast' ? 'Fast' : snapshot.service_tier === 'default' ? 'Default' : snapshot.service_tier}</span>}
+   <span>{t.interval}: {snapshot.request_interval_seconds ?? '—'}s</span>
+   {latest && <span>#{latest.seq} · {outcome(latest)}</span>}
+   <span>{t.apiLatency}: {seconds(latest ? latest.api_latency_seconds ?? latest.latency_seconds : snapshot.api_latency_seconds ?? snapshot.latency_seconds)}</span>
+   <span>{t.endToEnd}: {seconds(latest ? latest.end_to_end_seconds : snapshot.end_to_end_seconds)}</span><span>{t.age}: {age === null ? '—' : `${age.toFixed(1)}s`}</span><span>{t.pending}: {snapshot.inflight ?? 0}</span><span>{t.discarded}{snapshot.binary_current_task ? ' (20)' : ''}: {snapshot.discarded ?? 0}</span></>}</div>
   <section className="high-level-low-prompt" aria-labelledby="high-level-full-prompt">
    <p className="eyebrow">{ui('LOW-LEVEL INPUT', '動作モデルへの入力')} · {runtimeModeLabel(runtimeMode, language)}</p>
    <h3 id="high-level-full-prompt">{ui('Full prompt', 'プロンプト全文')}</h3>
    <p className="high-level-note">{sorting?.prompt_replayed ? labels.replayed : labels.sent}</p>
-   <pre className="inference-prompt-text">{shownPrompt || awaitingInference}</pre>
+   <><ActiveCheckpoint /><pre className="inference-prompt-text">{shownPrompt || awaitingInference}</pre></>
   </section>
   <section className="sol-request-latencies" aria-label={t.requestLatency}>
    <h3>{t.requestLatency}</h3>
@@ -109,15 +129,15 @@ export function HighLevelPanel({ language, open, inferencePrompt, runtimeMode, c
     <thead><tr><th>{t.request}</th><th>{t.returned}</th><th>{t.apiLatency}</th><th>{t.endToEnd}</th><th>{t.result}</th><th>{t.discardReason}</th></tr></thead>
     <tbody>{[...snapshot.recent_results].reverse().map(result => <tr key={result.id ?? result.seq}>
      <td>#{result.seq}</td>
-     <td>{result.returned_unix ? new Date(result.returned_unix * 1000).toLocaleTimeString() : '—'}</td>
+     <td>{returnedTime(result.returned_unix)}</td>
      <td className="sol-latency-value">{seconds(result.api_latency_seconds ?? result.latency_seconds)}</td>
      <td className="sol-latency-value">{seconds(result.end_to_end_seconds)}</td>
-     <td><details><summary>{result.status === 'error' ? t.failed : result.applied === true ? t.applied : result.applied === false ? t.ignored : t.pendingDecision}</summary>
+     <td><details><summary>{outcome(result)}</summary>
       {result.error && <p className="error-text">{result.error}</p>}
       {sorting ? (result.prediction && <pre className="inference-prompt-text">{JSON.stringify(result.prediction, null, 2)}</pre>)
         : <><p>{result.current_task}</p>{!snapshot.binary_current_task && <><p>{result.bottle_description || t.empty}</p><p>{result.memory || t.empty}</p></>}</>}
      </details></td>
-     <td>{reasonLabel(result.reason)}</td>
+     <td>{result.status === 'error' && result.error ? result.error : reasonLabel(result.reason)}</td>
     </tr>)}</tbody>
    </table></div>}
   </section>
