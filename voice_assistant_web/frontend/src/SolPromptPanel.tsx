@@ -1,3 +1,4 @@
+import { ActiveCheckpoint } from './ActiveCheckpoint'
 import { useEffect, useState } from 'react'
 import { apiBase } from './services/api'
 import type { AppLanguage } from './i18n'
@@ -67,9 +68,8 @@ export function SolPromptPanel({ open, inferencePrompt, language }: {
       'Action:',
     ].join('\n')
     return <section className="conditioning-prompt" aria-label={t('58-repo model prompt', '58-repo モデルのプロンプト')}>
-      <p className="conditioning-prompt-version">{t('58-repo · Low-level prompt', '58-repo · 動作モデルへのプロンプト')}</p>
       <h3>{inferencePrompt ? t('Latest model input', '直近のモデル入力') : t('Prompt preview', 'プロンプトのプレビュー')}</h3>
-      <pre className="conditioning-prompt-text" tabIndex={0} lang="en">{inferencePrompt || preview}</pre>
+      <><ActiveCheckpoint /><pre className="conditioning-prompt-text" tabIndex={0} lang="en">{inferencePrompt || preview}</pre></>
       <details className="conditioning-prompt-protocol">
         <summary>{t('Six base tasks', '基本タスク（6 種類）')}</summary>
         <ol lang="en">{manual.standard_tasks.map(task => <li key={task}>{task}</li>)}</ol>
