@@ -1,5 +1,5 @@
+import { ActiveCheckpoint } from '../ActiveCheckpoint'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ExposureControl } from './ExposureControl'
 import { PilotIcon } from './PilotIcon'
 import { AppLanguage, translations } from '../i18n'
 import { apiBase } from '../services/api'
@@ -32,9 +32,6 @@ export function VoicePanel({ taskMode, inferencePrompt, language, dispatchTask, 
   const insertOnly = taskMode === 'insert_only'
   const unscrewUnavailable = insertOnly || taskMode === 'exp_insert'
   const insertLabel = language === 'ja' ? '挿入' : 'Insert'
-  // Both tokenizer versions ship in existing checkpoints.
-  const currentTask = insertOnly && inferencePrompt ? insertLabel : inferencePrompt
-    ?.match(/(?:^|\n)Current task:[ \t]*(.*?)(?=[,;][ \t]*State:|;?[ \t]*(?:\r?\n|$))/m)?.[1].trim()
   const [status, setStatus] = useState<'idle' | 'recording' | 'thinking' | 'speaking'>('idle')
   const [errorText, setErrorText] = useState('')
   const [level, setLevel] = useState(0)
@@ -324,13 +321,12 @@ export function VoicePanel({ taskMode, inferencePrompt, language, dispatchTask, 
       </div>
       {errorText && <p className="voice-error" role="alert">{errorText}</p>}
 
-      <ExposureControl language={language} />
 
-      <section className="voice-prompt-panel" aria-labelledby="inference-task-heading">
-        <h3 id="inference-task-heading">{language === 'ja' ? '現在のタスク' : 'Current task'}</h3>
-        <p className="inference-prompt-text">
-          {currentTask || (language === 'ja' ? 'タスクの開始待ち' : 'Waiting for task…')}
-        </p>
+      <section className="voice-prompt-panel" aria-labelledby="inference-prompt-heading">
+        <h3 id="inference-prompt-heading">{language === 'ja' ? 'プロンプト' : 'Prompt'}</h3>
+        <><ActiveCheckpoint /><pre className="inference-prompt-text" tabIndex={0}>
+          {inferencePrompt || (language === 'ja' ? 'プロンプトを待っています…' : 'Waiting for prompt…')}
+        </pre></>
       </section>
 
       <div className="pilot-task-groups">
