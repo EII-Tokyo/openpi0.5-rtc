@@ -118,7 +118,13 @@ body { background: var(--pilot-page); overflow: auto; }
   min-width: 0; padding: 11px 12px; border: 1px solid var(--pilot-line); border-radius: 10px; background: var(--pilot-subtle);
 }
 .app-shell .voice-prompt-panel h3 { font-size: 12px; font-weight: 500; line-height: 1.3; text-transform: none; letter-spacing: 0; color: var(--pilot-muted); }
-.app-shell .voice-prompt-panel .inference-prompt-text { font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; letter-spacing: 0; background: none; color: var(--pilot-ink); }
+.app-shell .voice-prompt-panel .inference-prompt-text {
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0;
+  background: none;
+  color: var(--pilot-ink);
+  max-height: 12rem;
+}
 .app-shell .voice-orb.idle:not(:disabled) {
   background: var(--pilot-selected); color: var(--pilot-primary-pressed); border: 1px solid var(--pilot-selected-border);
   box-shadow: 0 0 0 4px var(--pilot-hover);
@@ -466,7 +472,6 @@ body { background: var(--pilot-page); overflow: auto; }
   order: 0; border-inline-start: 3px solid var(--pilot-primary); min-height: 0; padding: 7px 10px; gap: 3px;
 }
 .app-shell .voice-panel .voice-prompt-panel h3 { margin: 0; }
-.app-shell .voice-panel .voice-prompt-panel p { margin: 0; }
 .pilot-task-groups { display: grid; gap: 10px; }
 .pilot-task-group { min-width: 0; }
 .pilot-task-group > h3 {
