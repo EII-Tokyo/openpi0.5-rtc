@@ -71,7 +71,7 @@ def test_video_loss_weights_valid_tokens_and_preserves_masked_action_loss():
     np.testing.assert_array_equal(metrics["action_loss"], 0)
 
 
-def test_split_video_and_action_preserve_original_denominator():
+def test_split_video_and_action_each_average_their_valid_tokens():
     import dataclasses
     model = TinyVideoPolicy()
     actions = jnp.ones((1, 50, 4))
@@ -94,7 +94,12 @@ def test_split_video_and_action_preserve_original_denominator():
                                      split_window_scale=jnp.array([2.0]))
                  for mask, video_mask in ((valid, obs.future_video_mask), (~valid, jnp.zeros((1,1,2),bool)))]
         first, second = map(evaluate, parts)
-        np.testing.assert_allclose((first[0]+second[0])/2, reference, rtol=1e-6)
-        for key in metrics:
-            np.testing.assert_allclose((first[1][key]+second[1][key])/2, metrics[key], rtol=1e-6)
-        np.testing.assert_array_equal(second[1]['video_loss'], 0)
+        expected_actions = reference - model.video_flow_weight * metrics["video_loss"]
+        for (res, info), selected, expected_video in (
+            (first, valid, metrics["video_loss"]),
+            (second, ~valid, 0.0),
+        ):
+            expected = expected_actions[selected].mean()
+            np.testing.assert_allclose(info["action_loss"], 2 * expected, rtol=1e-6)
+            np.testing.assert_allclose(info["video_loss"], 2 * expected_video, rtol=1e-6)
+            np.testing.assert_allclose(res.mean(), 2 * (expected + 0.1 * expected_video), rtol=1e-6)

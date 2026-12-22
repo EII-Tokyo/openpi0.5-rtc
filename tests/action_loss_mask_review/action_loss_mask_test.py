@@ -160,7 +160,7 @@ def test_rtc_clean_prefix_and_union_of_excluded_loss_positions(rtc, use_action_m
         expected_valid[0, [5, 14]] = False
     _, noise_rng, _ = jax.random.split(rng, 3)
     base_loss = np.asarray(jnp.mean((jax.random.normal(noise_rng, actions.shape) - actions) ** 2, axis=-1))
-    np.testing.assert_allclose(loss, np.where(expected_valid, base_loss, 0.0), rtol=1e-6)
+    np.testing.assert_allclose(loss, np.where(expected_valid, base_loss, 0.0) * (50 / expected_valid.sum()), rtol=1e-6)
 
 
 def test_repack_and_aloha_preserve_full_vector():
@@ -243,7 +243,7 @@ def test_unlabeled_starts_supervise_only_their_action_segment(mask_padding):
         assert sample["action"].ravel().tolist() == [min(i, 11) for i in range(index, index + 5)]
 
 
-def test_masked_inputs_have_no_action_information_and_no_inverse_count():
+def test_split_masks_hide_excluded_targets_and_average_valid_actions():
     import dataclasses
     tiny = loss_fixture(False)
     original = tiny.embed_suffix
@@ -262,4 +262,18 @@ def test_masked_inputs_have_no_action_information_and_no_inverse_count():
     second = loss(a.at[:, 1:].set(123), mask)
     np.testing.assert_array_equal(first, second)
     np.testing.assert_array_equal(seen[0], seen[1])
-    np.testing.assert_allclose(first + loss(a, ~mask), loss(a, mask | ~mask))
+    full = loss(a, mask | ~mask)
+    for n in range(51):
+        selected = jnp.arange(50)[None, :] < n
+        y = loss(a, selected)
+        np.testing.assert_allclose(y.mean(), full[:, :n].mean() if n else 0., rtol=2e-6)
+        np.testing.assert_array_equal(y[:, n:], 0.)
+    # Changing the number of active actions must also change the gradient denominator.
+    for n in (0, 1, 20, 49, 50):
+        valid = jnp.arange(50)[None, :] < n
+        def objective(x):
+            return loss(x, valid).mean()
+        tiny.embed_suffix = original
+        grad = jax.grad(objective)(a)
+        ref = jax.grad(lambda x: loss(x, mask | ~mask).mean())(a)
+        np.testing.assert_allclose(grad, jnp.where(valid[..., None], ref * (50 / max(n, 1)), 0), rtol=2e-6)

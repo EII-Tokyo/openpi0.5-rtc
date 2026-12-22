@@ -319,10 +319,13 @@ class Pi0(_model.BaseModel):
         if rtc_prefix_mask is not None:
             valid = ~rtc_prefix_mask if valid is None else valid & ~rtc_prefix_mask
         if valid is not None:
-            loss = jnp.where(valid, loss, 0.0)
+            # The trainer means over the full [batch, horizon] tensor. Compensate
+            # per sample so that this mean divides by its number of valid tokens.
+            # Keep excluded positions zero and a fully masked row gradient-free.
+            count = jnp.sum(valid, axis=-1, keepdims=True)
+            loss = jnp.where(valid, loss, 0.0) * (loss.shape[-1] / jnp.maximum(count, 1))
         if observation.split_window_scale is not None:
-            # Undo the change in sampling denominator once for both objectives.
-            # A 1/49 split still contributes 1/50 and 49/50 of the action window.
+            # Same dataset-wide multiplier for both heads, independent of mask length.
             loss *= observation.split_window_scale[..., None]
             if video_loss is not None:
                 video_loss *= observation.split_window_scale
