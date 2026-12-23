@@ -147,6 +147,8 @@ def create_torch_dataset(
                 key: [t / first_dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
             },
         )
+        from openpi.recording_cuts import check_legacy_recordings
+        check_legacy_recordings(dataset)
     if repo_id is not None:
         dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
         dataset = lerobot_dataset.LeRobotDataset(
@@ -155,6 +157,8 @@ def create_torch_dataset(
                 key: [t / dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
             },
         )
+        from openpi.recording_cuts import check_legacy_recordings
+        check_legacy_recordings(dataset)
     # print(data_config)
     # if data_config.prompt_from_task:
     #     # dataset = TransformedDataset(dataset, [_transforms.PromptFromLeRobotTask(dataset_meta.tasks)])
