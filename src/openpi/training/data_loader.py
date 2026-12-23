@@ -390,6 +390,8 @@ def create_torch_dataset(
                     key: [t / dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
                 },
             )
+            from openpi.recording_cuts import check_legacy_recordings
+            check_legacy_recordings(dataset)
         else:
             # MultiLeRobotDataset currently does not expose a `revision` argument.
             # For multi-repo training, all repos should expose compatible schemas on their default revision.
@@ -411,6 +413,8 @@ def create_torch_dataset(
                 key: [t / dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
             },
         )
+        from openpi.recording_cuts import check_legacy_recordings
+        check_legacy_recordings(dataset)
     # print(data_config)
     # if data_config.prompt_from_task:
     #     # dataset = TransformedDataset(dataset, [_transforms.PromptFromLeRobotTask(dataset_meta.tasks)])
