@@ -358,6 +358,8 @@ class SchemaRemappingLeRobotDataset:
 
         # Create the underlying dataset
         self._dataset = lerobot_dataset.LeRobotDataset(repo_id, **kwargs)
+        from openpi.recording_cuts import check_legacy_recordings
+        check_legacy_recordings(self._dataset)
         self._subtasks = _load_subtask_mapping(self._dataset.meta.root)
 
         # Remap features if cadene
