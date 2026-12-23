@@ -437,6 +437,8 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         repo_ids, root=prepared_root, delta_timestamps=delta_timestamps,
         download_videos=prepared_root is None, video_backend="pyav" if prepared_root is not None else None,
     )
+    from openpi.recording_cuts import check_legacy_recordings
+    check_legacy_recordings(dataset)
     raw_dataset = dataset
     trainable_mask = IsForTrainingWrapper._build_trainable_mask(dataset)
     if data_config.train_episode_indices is not None:
