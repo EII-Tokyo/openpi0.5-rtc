@@ -396,6 +396,8 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=False)
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
     dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
+    from openpi.recording_cuts import check_legacy_recordings
+    check_legacy_recordings(dataset)
     raw_dataset = dataset
     train_episodes = None
     if data_config.train_episode_indices is not None:
