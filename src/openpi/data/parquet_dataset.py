@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 
 import numpy as np
+
+from openpi.recording_cuts import recording_cuts, recording_stop
 import pyarrow as pa
 import pyarrow.parquet as pq
 from PIL import Image
@@ -104,6 +106,7 @@ class ParquetRepo:
         self.position = normalize_prompt_metadata(camera_low_position=info.get("camera_low_position")).get("camera_low_position", "")
         episodes = read_shards(self.root, "meta/episodes").to_pylist()
         self.episodes = {row["episode_index"]: row for row in episodes}
+        self.recording_cuts = recording_cuts(info, self.episodes)
         cursor = 0
         for episode in sorted(episodes, key=lambda row: row["dataset_from_index"]):
             begin, end = episode["dataset_from_index"], episode["dataset_to_index"]
@@ -164,11 +167,12 @@ class ParquetRepo:
         rows = self.hf_dataset
         episode_id = int(rows["episode_index"][index])
         episode = self.episodes[episode_id]
-        end = episode["dataset_to_index"]
+        end = recording_stop(getattr(self, "recording_cuts", ()), index, episode["dataset_to_index"])
         targets = index + np.arange(horizon)
         stage_end = int(self.stage_end[index]) if mask_subtask_boundaries else end
         valid, padded = action_loss_mask(
-            index, horizon, end, stage_end, mask_padded_actions=self.mask_padding,
+            index, horizon, end, min(stage_end, end),
+            mask_padded_actions=self.mask_padding or end < episode["dataset_to_index"],
         )
         if self.labels[index] and self.next_unlabeled[index] < end:
             valid &= targets < self.next_unlabeled[index]
