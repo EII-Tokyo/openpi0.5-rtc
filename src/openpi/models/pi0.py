@@ -72,6 +72,7 @@ class Pi0(_model.BaseModel):
         super().__init__(config.action_dim, config.action_horizon, config.max_token_len)
         self.image_resolution = config.image_resolution
         self.use_mrope = config.use_mrope
+        self.mrope_action_ttt = config.mrope_action_ttt
         self.image_keys = config.image_keys
         self.image_tokens_per_image = config.image_tokens_per_image
         self.training_time_rtc = config.training_time_rtc
@@ -133,10 +134,13 @@ class Pi0(_model.BaseModel):
         length = 0 if obs.tokenized_prompt is None else obs.tokenized_prompt.shape[1]
         return mrope.prefix(mask, length, len(obs.images))
 
+    def _mrope_suffix(self, batch, horizon, video_shape=None):
+        return mrope.suffix(batch, horizon, video_shape, action_ttt=self.mrope_action_ttt)
+
     def _action_positions(self, prefix_mask, suffix_mask):
         if not self.use_mrope:
             return jnp.sum(prefix_mask, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
-        return mrope.suffix(*suffix_mask.shape)
+        return self._mrope_suffix(*suffix_mask.shape)
 
     @at.typecheck
     def embed_prefix(
@@ -320,7 +324,7 @@ class Pi0(_model.BaseModel):
             # Split windows mask losses, never renumber actions or move the video timeline.
             shape = self.video_latent_shape if video_velocity is not None else None
             positions = jnp.concatenate(
-                (self._prefix_positions(observation, prefix_mask), mrope.suffix(input_mask.shape[0], action_count, shape)),
+                (self._prefix_positions(observation, prefix_mask), self._mrope_suffix(input_mask.shape[0], action_count, shape)),
                 axis=1,
             )
         else:

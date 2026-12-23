@@ -78,14 +78,15 @@ def test_rotary_pairs_and_camera_gradient():
     np.testing.assert_array_equal(grad[:, 0], [0, 0, 0, 8])
 
 
-def test_gemma_joint_training_matches_cached_action_without_video():
+@pytest.mark.parametrize("action_ttt", [False, True])
+def test_gemma_joint_training_matches_cached_action_without_video(action_ttt):
     c = gemma.Config(width=32, depth=2, mlp_dim=48, num_heads=2, num_kv_heads=1, head_dim=16)
     llm = gemma.Module(configs=[c, c], embed_dtype="float32", adarms=True)
     rng = jax.random.key(9)
     prefix = jax.random.normal(rng, (1, 8, 32))
     # Select visual and textual positions. The last prompt slot is padding.
     p = mrope.prefix(jnp.ones((1, 260), bool).at[:, -1].set(False), 4, 1)[:, [0, 15, 16, 255, 256, 257, 258, 259]]
-    suf = mrope.suffix(1, 5, (2, 1, 2, 4))
+    suf = mrope.suffix(1, 5, (2, 1, 2, 4), action_ttt=action_ttt)
     tokens = jax.random.normal(jax.random.key(7), (1, 9, 32))
     pos = jnp.concatenate([p, suf], axis=1)
     full = make_attn_mask(jnp.ones((1, 17), bool).at[:, 7].set(False),
@@ -96,7 +97,7 @@ def test_gemma_joint_training_matches_cached_action_without_video():
     params = nn.Module.init(llm, rng, *args)
     (_, joint), _ = llm.apply(params, *args)
     _, cache = llm.apply(params, [prefix, None], p, full[:, :8, :8])
-    (_, out), _ = llm.apply(params, [None, tokens[:, :5]], mrope.suffix(1, 5),
+    (_, out), _ = llm.apply(params, [None, tokens[:, :5]], mrope.suffix(1, 5, action_ttt=action_ttt),
                             full[:, 8:13, :13], [None, cond[:, :5]], kv_cache=cache)
     np.testing.assert_allclose(out, joint[:, :5], rtol=2e-5, atol=2e-5)
     print("KV max absolute difference", float(jnp.max(jnp.abs(out - joint[:, :5]))))
@@ -105,8 +106,26 @@ def test_gemma_joint_training_matches_cached_action_without_video():
     np.testing.assert_array_equal(changed[:, :5], joint[:, :5])
 
 
-def test_full_policy_shapes():
-    cfg = get_config(NAME).model
+NAME85 = NAME.replace("73repo", "85repo")
+
+
+def test_action_ttt_uses_all_rotary_pairs_and_keeps_video_grid():
+    cfg = get_config(NAME85).model
+    assert cfg.use_mrope and cfg.mrope_action_ttt and not get_config(NAME).model.mrope_action_ttt
+    shape = video_latent_shape(MOSAIC_480)
+    train = mrope.suffix(2, 50, shape, action_ttt=cfg.mrope_action_ttt)
+    infer = mrope.suffix(2, 50, action_ttt=cfg.mrope_action_ttt)
+    t = jnp.broadcast_to(jnp.arange(50), (2, 50))
+    np.testing.assert_array_equal(infer, jnp.repeat(t[..., None], 3, axis=-1))
+    np.testing.assert_array_equal(train[:, :50], infer)
+    np.testing.assert_array_equal(train[:, 50:], mrope.suffix(2, 50, shape)[:, 50:])
+    x = jax.random.normal(jax.random.key(77), (2, 50, 2, 256))
+    np.testing.assert_array_equal(gemma._apply_rope(x, positions=infer), gemma._apply_rope(x, positions=t))
+
+
+@pytest.mark.parametrize("name", [NAME, NAME85])
+def test_full_policy_shapes(name):
+    cfg = get_config(name).model
 
     def trace(rng):
         model = cfg.create(rng)

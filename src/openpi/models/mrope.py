@@ -23,10 +23,12 @@ def prefix(mask, text_length, n_views):
     )
 
 
-def suffix(batch, horizon, video_shape=None):
+def suffix(batch, horizon, video_shape=None, *, action_ttt=False):
     # The current action has index zero. Use 50 Hz observation offsets, never diffusion time.
     t = jnp.arange(horizon, dtype=jnp.int32)
-    result = jnp.stack((t, t * 0, t * 0), axis=-1)
+    # Replicating the action offset preserves 1-D RoPE on every rotary pair.
+    # The earlier mRoPE recipe uses time-only action coordinates.
+    result = jnp.stack((t, t, t), axis=-1) if action_ttt else jnp.stack((t, t * 0, t * 0), axis=-1)
     if video_shape is not None:
         frames, height, width, _ = video_shape
         if frames != 2:

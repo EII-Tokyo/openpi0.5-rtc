@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 
 import numpy as np
+
+from openpi.recording_cuts import recording_cuts, recording_stop
 import pyarrow as pa
 import pyarrow.parquet as pq
 from PIL import Image
@@ -130,6 +132,7 @@ class ParquetRepo:
         self.position = normalize_prompt_metadata(camera_low_position=info.get("camera_low_position")).get("camera_low_position", "")
         episodes = read_shards(self.root, "meta/episodes").to_pylist()
         self.episodes = {row["episode_index"]: row for row in episodes}
+        self.recording_cuts = recording_cuts(info, self.episodes)
         cursor = 0
         for episode in sorted(episodes, key=lambda row: row["dataset_from_index"]):
             begin, end = episode["dataset_from_index"], episode["dataset_to_index"]
@@ -209,11 +212,12 @@ class ParquetRepo:
         rows = self.hf_dataset
         episode_id = int(rows["episode_index"][index])
         episode = self.episodes[episode_id]
-        end = episode["dataset_to_index"]
+        end = recording_stop(getattr(self, "recording_cuts", ()), index, episode["dataset_to_index"])
         targets = index + np.arange(horizon)
         stage_end = int(self.stage_end[index]) if self.mistake_only or mask_subtask_boundaries else end
         valid, padded = action_loss_mask(
-            index, horizon, end, stage_end, mask_padded_actions=self.mask_padding,
+            index, horizon, end, min(stage_end, end),
+            mask_padded_actions=self.mask_padding or end < episode["dataset_to_index"],
         )
         if not self.mistake_only and self.labels[index] and self.next_unlabeled[index] < end:
             valid &= targets < self.next_unlabeled[index]
@@ -232,7 +236,7 @@ class ParquetRepo:
     def sample(self, index, horizon, *, mask_subtask_boundaries):
         rows = self.hf_dataset
         episode = self.episodes[int(rows["episode_index"][index])]
-        end = episode["dataset_to_index"]
+        end = recording_stop(getattr(self, "recording_cuts", ()), index, episode["dataset_to_index"])
         targets = index + np.arange(horizon)
         valid, padded = self.action_masks(index, horizon, mask_subtask_boundaries=mask_subtask_boundaries)
         result = {key: rows[key][index] for key in ("episode_index", "frame_index", "timestamp", "subtask")}
@@ -325,9 +329,13 @@ class ParquetDataset:
         if self._future_video:
             cache = self._future_video[source.repo_id]
             stage_end = int(source.stage_end[local]) if source.mistake_only and not self.windows else None
+            if getattr(source, "recording_cuts", ()):
+                stage_end = recording_stop(source.recording_cuts, local, len(source) if stage_end is None else stage_end)
             latents, mask = cache.sample(int(sample["episode_index"]), local, target_stop=stage_end)
             if self.windows:
                 mask &= ownership
+                if getattr(source, "recording_cuts", ()):
+                    latents[~mask] = 0
             sample.update(future_video_latents=latents, future_video_mask=mask)
         sample["dataset_index"] = repo
         return sample

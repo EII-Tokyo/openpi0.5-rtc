@@ -41,8 +41,11 @@ class Pi0Config(_model.BaseModelConfig):
 
     # Keep historical checkpoints on their original flat positions.
     use_mrope: bool = False
+    mrope_action_ttt: bool = False
 
     def __post_init__(self):
+        if self.mrope_action_ttt and not self.use_mrope:
+            raise ValueError("Three-axis action positions require mRoPE")
         if self.use_mrope:
             if len(set(self.image_keys)) != len(self.image_keys) or not self.image_keys:
                 raise ValueError("mRoPE requires unique camera keys")
