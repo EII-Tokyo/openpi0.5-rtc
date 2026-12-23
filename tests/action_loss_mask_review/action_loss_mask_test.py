@@ -95,6 +95,7 @@ def make_observation(mask):
 def loss_fixture(rtc):
     # Invoke the real Pi0.compute_loss with a tiny, deterministic suffix predictor.
     class Tiny:
+        use_mrope = False
         action_horizon=50
         video_flow_cameras=()
         compute_loss_with_metrics=Pi0.compute_loss_with_metrics

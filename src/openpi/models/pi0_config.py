@@ -39,7 +39,22 @@ class Pi0Config(_model.BaseModelConfig):
     video_flow_layout: FutureVideoLayout = "wan21_separate"
     video_flow_beta_alpha: float = 2.0
 
+    # Keep historical checkpoints on their original flat positions.
+    use_mrope: bool = False
+
     def __post_init__(self):
+        if self.use_mrope:
+            if len(set(self.image_keys)) != len(self.image_keys) or not self.image_keys:
+                raise ValueError("mRoPE requires unique camera keys")
+            if self.video_flow_cameras and self.video_flow_layout != "wan22_mosaic_480":
+                raise ValueError("mRoPE future targets require a single Wan 640x480 mosaic")
+            h, w = self.image_resolution
+            if self.image_tokens_per_image is None:
+                supported_grid = (h // 14, w // 14) == (16, 16)
+            else:
+                supported_grid = self.image_tokens_per_image == 256 and min(h, w) >= 224
+            if not supported_grid:
+                raise ValueError("mRoPE requires a 16x16 visual grid")
         if self.video_flow_cameras:
             if len(set(self.video_flow_cameras)) != len(self.video_flow_cameras) or not set(
                 self.video_flow_cameras

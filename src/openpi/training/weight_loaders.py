@@ -53,12 +53,15 @@ class CheckpointWeightLoader(WeightLoader):
 
     params_path: str
     initialize_video_flow: bool = False
+    initialize_view_embedding: bool = False
 
     def load(self, params: at.Params) -> at.Params:
         # We are loading np.ndarray and relying on the training code to properly convert and shard the params.
         checkpoint_path = _resolve_checkpoint_path(download.maybe_download(self.params_path))
         loaded_params = _model.restore_params(checkpoint_path, restore_type=np.ndarray)
         missing = r".*lora.*"
+        if self.initialize_view_embedding:
+            missing += r"|view_embedding"
         if self.initialize_video_flow:
             missing += r"|video_(?:in_proj|out_proj|camera_embedding)/[^/]+"
         return _merge_params(loaded_params, params, missing_regex=missing)

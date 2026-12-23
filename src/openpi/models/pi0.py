@@ -12,6 +12,7 @@ from openpi.data.future_video import mosaic_feature_mask
 from openpi.data.future_video import video_latent_shape
 from openpi.data.future_video import video_target_views
 from openpi.models import model as _model
+from openpi.models import mrope
 from openpi.models import pi0_config
 import openpi.models.gemma as _gemma
 import openpi.models.siglip as _siglip
@@ -70,6 +71,9 @@ class Pi0(_model.BaseModel):
     def __init__(self, config: pi0_config.Pi0Config, rngs: nnx.Rngs):
         super().__init__(config.action_dim, config.action_horizon, config.max_token_len)
         self.image_resolution = config.image_resolution
+        self.use_mrope = config.use_mrope
+        self.image_keys = config.image_keys
+        self.image_tokens_per_image = config.image_tokens_per_image
         self.training_time_rtc = config.training_time_rtc
         self.rtc_max_delay = config.rtc_max_delay
         paligemma_config = _gemma.get_config(config.paligemma_variant)
@@ -112,8 +116,27 @@ class Pi0(_model.BaseModel):
             self.video_out_proj = nnx.Linear(width, self.video_latent_shape[-1], rngs=rngs)
             self.video_camera_embedding = nnx.Embed(self.video_views, width, rngs=rngs)
 
+        if self.use_mrope:
+            self.view_embedding = nnx.Param(jnp.zeros((len(self.image_keys), paligemma_config.width), jnp.float32))
+
         # This attribute gets automatically set by model.train() and model.eval().
         self.deterministic = True
+
+    def _with_view(self, tokens, name):
+        if not self.use_mrope:
+            return tokens
+        return tokens + self.view_embedding.value[self.image_keys.index(name)].astype(tokens.dtype)
+
+    def _prefix_positions(self, obs, mask):
+        if not self.use_mrope:
+            return jnp.cumsum(mask, axis=1) - 1
+        length = 0 if obs.tokenized_prompt is None else obs.tokenized_prompt.shape[1]
+        return mrope.prefix(mask, length, len(obs.images))
+
+    def _action_positions(self, prefix_mask, suffix_mask):
+        if not self.use_mrope:
+            return jnp.sum(prefix_mask, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
+        return mrope.suffix(*suffix_mask.shape)
 
     @at.typecheck
     def embed_prefix(
@@ -131,7 +154,7 @@ class Pi0(_model.BaseModel):
                 "token_shape": tuple(image_tokens.shape),
             }
 
-            tokens.append(image_tokens)
+            tokens.append(self._with_view(image_tokens, name))
             input_mask.append(
                 einops.repeat(
                     obs.image_masks[name],
@@ -293,7 +316,15 @@ class Pi0(_model.BaseModel):
         input_mask = jnp.concatenate([prefix_mask, suffix_mask], axis=1)
         ar_mask = jnp.concatenate([prefix_ar_mask, suffix_ar_mask], axis=0)
         attn_mask = make_attn_mask(input_mask, ar_mask)
-        positions = jnp.cumsum(input_mask, axis=1) - 1
+        if self.use_mrope:
+            # Split windows mask losses, never renumber actions or move the video timeline.
+            shape = self.video_latent_shape if video_velocity is not None else None
+            positions = jnp.concatenate(
+                (self._prefix_positions(observation, prefix_mask), mrope.suffix(input_mask.shape[0], action_count, shape)),
+                axis=1,
+            )
+        else:
+            positions = jnp.cumsum(input_mask, axis=1) - 1
         (_, suffix_out), _ = self.PaliGemma.llm(
             [prefix_tokens, suffix_tokens], mask=attn_mask, positions=positions, adarms_cond=[None, adarms_cond]
         )
@@ -350,7 +381,7 @@ class Pi0(_model.BaseModel):
 
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
         prefix_attn_mask = make_attn_mask(prefix_mask, prefix_ar_mask)
-        positions = jnp.cumsum(prefix_mask, axis=1) - 1
+        positions = self._prefix_positions(observation, prefix_mask)
         _, kv_cache = self.PaliGemma.llm(
             [prefix_tokens, None],
             mask=prefix_attn_mask,
@@ -371,7 +402,7 @@ class Pi0(_model.BaseModel):
                 suffix_tokens.shape[1],
                 prefix_tokens.shape[1] + suffix_tokens.shape[1],
             )
-            positions = jnp.sum(prefix_mask, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
+            positions = self._action_positions(prefix_mask, suffix_mask)
 
             (prefix_out, suffix_out), _ = self.PaliGemma.llm(
                 [None, suffix_tokens],
@@ -410,6 +441,8 @@ class Pi0(_model.BaseModel):
         patch_size = 14
         patch_rows = self.image_resolution[0] // patch_size
         patch_cols = self.image_resolution[1] // patch_size
+        if self.image_tokens_per_image is not None:
+            patch_rows = patch_cols = int(self.image_tokens_per_image ** 0.5)
         tokens_per_image = patch_rows * patch_cols
 
         if any(image.ndim != 4 for image in observation.images.values()):
@@ -417,7 +450,7 @@ class Pi0(_model.BaseModel):
 
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
         prefix_attn_mask = make_attn_mask(prefix_mask, prefix_ar_mask)
-        positions = jnp.cumsum(prefix_mask, axis=1) - 1
+        positions = self._prefix_positions(observation, prefix_mask)
         _, kv_cache = self.PaliGemma.llm(
             [prefix_tokens, None],
             mask=prefix_attn_mask,
@@ -433,9 +466,7 @@ class Pi0(_model.BaseModel):
         suffix_attn_mask = make_attn_mask(suffix_mask, suffix_ar_mask)
         suffix_to_prefix_mask = einops.repeat(prefix_mask, "b p -> b s p", s=suffix_tokens.shape[1])
         full_attn_mask = jnp.concatenate([suffix_to_prefix_mask, suffix_attn_mask], axis=-1)
-        suffix_positions = (
-            jnp.sum(prefix_mask, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
-        )
+        suffix_positions = self._action_positions(prefix_mask, suffix_mask)
         (_, suffix_out), _, layer_attention = self.PaliGemma.llm(
             [None, suffix_tokens],
             mask=full_attn_mask,
@@ -485,7 +516,7 @@ class Pi0(_model.BaseModel):
                 [encoder_intermediates[key]["+mlp"] for key in block_keys],
                 axis=0,
             )
-            image_tokens.append(tokens)
+            image_tokens.append(self._with_view(tokens, name))
             image_mask_parts.append(
                 einops.repeat(observation.image_masks[name], "b -> b s", s=tokens.shape[1])
             )
@@ -501,7 +532,7 @@ class Pi0(_model.BaseModel):
         prefix_mask = jnp.concatenate(image_mask_parts, axis=1)
         prefix_ar_mask = jnp.asarray(prefix_ar_mask)
         prefix_attn_mask = make_attn_mask(prefix_mask, prefix_ar_mask)
-        prefix_positions = jnp.cumsum(prefix_mask, axis=1) - 1
+        prefix_positions = self._prefix_positions(observation, prefix_mask)
         (_, _), kv_cache, prefix_hidden = self.PaliGemma.llm(
             [prefix_tokens, None],
             mask=prefix_attn_mask,
@@ -519,9 +550,7 @@ class Pi0(_model.BaseModel):
         suffix_attn_mask = make_attn_mask(suffix_mask, suffix_ar_mask)
         suffix_to_prefix_mask = einops.repeat(prefix_mask, "b p -> b s p", s=suffix_tokens.shape[1])
         full_attn_mask = jnp.concatenate([suffix_to_prefix_mask, suffix_attn_mask], axis=-1)
-        suffix_positions = (
-            jnp.sum(prefix_mask, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
-        )
+        suffix_positions = self._action_positions(prefix_mask, suffix_mask)
         (_, suffix_out), _, suffix_hidden = self.PaliGemma.llm(
             [None, suffix_tokens],
             mask=full_attn_mask,
@@ -565,7 +594,7 @@ class Pi0(_model.BaseModel):
 
         prefix_tokens, prefix_mask_tokens, prefix_ar_mask = self.embed_prefix(observation)
         prefix_attn_mask = make_attn_mask(prefix_mask_tokens, prefix_ar_mask)
-        positions = jnp.cumsum(prefix_mask_tokens, axis=1) - 1
+        positions = self._prefix_positions(observation, prefix_mask_tokens)
         _, kv_cache = self.PaliGemma.llm([prefix_tokens, None], mask=prefix_attn_mask, positions=positions)
 
         def step(carry):
@@ -581,7 +610,7 @@ class Pi0(_model.BaseModel):
                 suffix_tokens.shape[1],
                 prefix_tokens.shape[1] + suffix_tokens.shape[1],
             )
-            positions = jnp.sum(prefix_mask_tokens, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
+            positions = self._action_positions(prefix_mask_tokens, suffix_mask)
 
             (prefix_out, suffix_out), _ = self.PaliGemma.llm(
                 [None, suffix_tokens],
@@ -643,7 +672,7 @@ class Pi0(_model.BaseModel):
 
         prefix_tokens, prefix_mask, prefix_ar_mask = self.embed_prefix(observation)
         prefix_attn_mask = make_attn_mask(prefix_mask, prefix_ar_mask)
-        positions = jnp.cumsum(prefix_mask, axis=1) - 1
+        positions = self._prefix_positions(observation, prefix_mask)
         _, kv_cache = self.PaliGemma.llm([prefix_tokens, None], mask=prefix_attn_mask, positions=positions)
 
         def func_a_1_prime(x_t, time):
@@ -658,7 +687,7 @@ class Pi0(_model.BaseModel):
                 suffix_tokens.shape[1],
                 prefix_tokens.shape[1] + suffix_tokens.shape[1],
             )
-            positions = jnp.sum(prefix_mask, axis=-1)[:, None] + jnp.cumsum(suffix_mask, axis=-1) - 1
+            positions = self._action_positions(prefix_mask, suffix_mask)
 
             (prefix_out, suffix_out), _ = self.PaliGemma.llm(
                 [None, suffix_tokens],

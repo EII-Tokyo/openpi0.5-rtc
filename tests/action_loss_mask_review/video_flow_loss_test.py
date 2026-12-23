@@ -10,6 +10,7 @@ from openpi.models.pi0 import Pi0
 
 
 class TinyVideoPolicy:
+    use_mrope = False
     action_horizon = 50
     training_time_rtc = False
     video_flow_cameras = ("fixture",)

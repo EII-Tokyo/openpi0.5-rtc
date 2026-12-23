@@ -440,7 +440,7 @@ class Module(nn.Module):
         self,
         # list of token arrays, one for each expert, or None if that expert should not be run
         embedded: Sequence[at.Float[at.Array, "b _t _d"] | None],
-        positions: at.Int[at.Array, "b t"],
+        positions: at.Int[at.Array, "b t"] | at.Int[at.Array, "b t 3"],
         mask: at.Bool[at.Array, "b t s"],
         adarms_cond: Sequence[at.Float[at.Array, "..."] | None] | None = None,
         *,
@@ -507,10 +507,17 @@ class Module(nn.Module):
 
 
 def _apply_rope(x, *, positions, max_wavelength=10_000):
-    """Applies RoPE positions [B, L] to x [B, L, H, D]."""
+    """Applies RoPE positions [B, L] or [B, L, 3] to x [B, L, H, D]."""
     freq_exponents = (2.0 / x.shape[-1]) * jnp.arange(x.shape[-1] // 2, dtype=jnp.float32)
     timescale = max_wavelength**freq_exponents
-    radians = positions[..., None] / timescale[None, None, :]
+    if positions.ndim == 3:
+        if positions.shape != (*x.shape[:2], 3):
+            raise ValueError("Expected (batch, tokens, 3) mRoPE positions")
+        # Preserve the pretrained half-split frequency pairs. Axis order is t, y, x.
+        coords = jnp.take(positions, jnp.arange(x.shape[-1] // 2) % 3, axis=-1)
+    else:
+        coords = positions[..., None]
+    radians = coords / timescale[None, None, :]
     radians = radians[..., None, :]
     assert radians.dtype == jnp.float32
     # radians.shape = [...,L,1,d=D/2]
