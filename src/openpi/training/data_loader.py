@@ -363,6 +363,8 @@ def create_torch_dataset(
         fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=True)
         delta_timestamps = {key: [t / fps_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys}
         dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
+        from openpi.recording_cuts import check_legacy_recordings
+        check_legacy_recordings(dataset)
     elif repo_id is not None:
         fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id, force_cache_sync=True)
         delta_timestamps = {key: [t / fps_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys}
@@ -370,6 +372,8 @@ def create_torch_dataset(
             data_config.repo_id,
             delta_timestamps=delta_timestamps,
         )
+        from openpi.recording_cuts import check_legacy_recordings
+        check_legacy_recordings(dataset)
     else:
         raise ValueError("Repo ID or non-empty repo_ids is required. Cannot create dataset.")
     # print(data_config)
