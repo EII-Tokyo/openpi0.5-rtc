@@ -343,6 +343,8 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], root=root, revision=commit)
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
     dataset = RevisionMultiLeRobotDataset(repo_ids, data_config.revision, delta_timestamps)
+    from openpi.recording_cuts import check_legacy_recordings
+    check_legacy_recordings(dataset)
     trainable_mask = IsForTrainingWrapper._build_trainable_mask(dataset)
     transform_pipeline = data_config.transform_pipeline
     if transform_pipeline.video_memory_num_frames > 1:
