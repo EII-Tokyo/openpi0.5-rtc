@@ -8,7 +8,7 @@ import cv2
 CAMERAS = ('cam_high', 'cam_low', 'cam_left_wrist', 'cam_right_wrist')
 
 
-def encode_preview(frames, timestamps, sequence):
+def encode_preview(frames, timestamps, sequence, *, high_topic="/cam_high"):
     started = time.perf_counter()
     images, rows = {}, []
     for name in CAMERAS:
@@ -20,7 +20,8 @@ def encode_preview(frames, timestamps, sequence):
             raise ValueError('Lossless preview PNG encoding failed')
         images[name] = encoded.tobytes()
         rows.append({'name': name, 'width': 640, 'height': 480, 'bytes': len(images[name]),
-                     'received_unix': timestamps[name]})
+                     'received_unix': timestamps[name],
+                     'source_topic': high_topic if name == "cam_high" else f"/{name}"})
     header = {'codec': 'png', 'sequence': sequence, 'cameras': rows,
               'encoded_unix': time.time(), 'encode_ms': (time.perf_counter() - started) * 1000}
     metadata = json.dumps(header, separators=(',', ':'), allow_nan=False).encode()
