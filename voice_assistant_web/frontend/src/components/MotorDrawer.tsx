@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { jointLabel, type AppLanguage } from '../i18n'
 
 type JointSeries = {
   names?: string[]
@@ -6,6 +7,7 @@ type JointSeries = {
 }
 
 type Props = {
+  language: AppLanguage
   open: boolean
   onClose: () => void
   jointEffort: Record<string, JointSeries>
@@ -19,8 +21,8 @@ type MotorHistoryPoint = {
 }
 
 const ROBOTS = [
-  ['puppet_left', 'Puppet Left'],
-  ['puppet_right', 'Puppet Right'],
+  ['puppet_left', 'Puppet Left', '左フォロワーアーム'],
+  ['puppet_right', 'Puppet Right', '右フォロワーアーム'],
 ] as const
 
 const DEFAULT_JOINT_NAMES = ['waist', 'shoulder', 'elbow', 'forearm_roll', 'wrist_angle', 'wrist_rotate', 'gripper']
@@ -42,7 +44,8 @@ const CHART_WIDTH = 640
 const CHART_HEIGHT = 260
 const PLOT = { left: 54, right: 88, top: 20, bottom: 36 }
 
-export function MotorDrawer({ open, onClose, jointEffort, jointTemperature }: Props) {
+export function MotorDrawer({ open, onClose, jointEffort, jointTemperature, language }: Props) {
+  const ja = language === 'ja'
   const [motorHistory, setMotorHistory] = useState<MotorHistoryPoint[]>([])
   const [visibleJoints, setVisibleJoints] = useState<Record<string, boolean>>(
     Object.fromEntries(DEFAULT_JOINT_NAMES.map((name) => [name, true])),
@@ -96,9 +99,9 @@ export function MotorDrawer({ open, onClose, jointEffort, jointTemperature }: Pr
       new Set(visibleJointEntries.map(({ name }) => JOINT_MODEL_BY_NAME[name]).filter(Boolean)),
     )
     const xTicks = [
-      { label: '-60s', x: PLOT.left },
-      { label: '-30s', x: PLOT.left + plotWidth / 2 },
-      { label: 'now', x: PLOT.left + plotWidth },
+      { label: ja ? '−60 秒' : '-60s', x: PLOT.left },
+      { label: ja ? '−30 秒' : '-30s', x: PLOT.left + plotWidth / 2 },
+      { label: ja ? '現在' : 'now', x: PLOT.left + plotWidth },
     ]
 
     return (
@@ -178,15 +181,14 @@ export function MotorDrawer({ open, onClose, jointEffort, jointTemperature }: Pr
 
   return (
     <>
-      {open && <button className="drawer-backdrop" type="button" aria-label="Close motor drawer" onClick={onClose} />}
+      {open && <button className="drawer-backdrop" type="button" aria-label={ja ? 'モーター情報を閉じる' : 'Close motor drawer'} onClick={onClose} />}
       <aside className={open ? 'motor-drawer open' : 'motor-drawer'} aria-hidden={!open}>
         <div className="motor-drawer-header">
           <div>
-            <p className="eyebrow">Motors</p>
-            <h2>Puppet Motor Curves</h2>
+            <h2>{ja ? 'フォロワーアームのモーター' : 'Follower Motors'}</h2>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>
-            Close
+            {ja ? '閉じる' : 'Close'}
           </button>
         </div>
         <div className="motor-legend">
@@ -198,21 +200,22 @@ export function MotorDrawer({ open, onClose, jointEffort, jointTemperature }: Pr
                 onChange={(event) => setVisibleJoints((current) => ({ ...current, [name]: event.target.checked }))}
               />
               <i style={{ background: JOINT_COLORS[index] }} />
-              <span>{name}</span>
+              <span>{jointLabel(name, language)}</span>
               <small>{JOINT_MODEL_BY_NAME[name].replace('XM', '')}</small>
             </label>
           ))}
         </div>
         <div className="motor-drawer-scroll">
-          {ROBOTS.map(([robotKey, label]) => {
+          {ROBOTS.map(([robotKey, en, japanese]) => {
+            const label = ja ? japanese : en
             const names =
               (jointEffort[robotKey]?.names?.length ? jointEffort[robotKey]?.names : jointTemperature[robotKey]?.names) ??
               DEFAULT_JOINT_NAMES
             return (
               <div className="motor-robot-section" key={robotKey}>
                 <h3>{label}</h3>
-                {renderChart(robotKey, 'effort', `${label} Current`, 'mA', names.slice(0, 7))}
-                {renderChart(robotKey, 'temperature', `${label} Temperature`, 'C', names.slice(0, 7))}
+                {renderChart(robotKey, 'effort', `${label} · ${ja ? '電流' : 'Current'}`, 'mA', names.slice(0, 7))}
+                {renderChart(robotKey, 'temperature', `${label} · ${ja ? '温度' : 'Temperature'}`, '°C', names.slice(0, 7))}
               </div>
             )
           })}
