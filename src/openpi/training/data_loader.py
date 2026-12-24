@@ -1,3 +1,4 @@
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 import logging
 import multiprocessing
@@ -139,8 +140,8 @@ def create_torch_dataset(
         return FakeDataset(model_config, num_samples=1024)
     if repo_ids is not None:
         # Get FPS from first dataset (assume all datasets in multi-dataset have same FPS)
-        first_dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0])
-        dataset = lerobot_dataset.MultiLeRobotDataset(
+        first_dataset_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0])
+        dataset = hf_snapshot.open_multi(lerobot_dataset.MultiLeRobotDataset,
             repo_ids,
             # root="/home/ubuntu/aloha",
             delta_timestamps={
@@ -150,8 +151,8 @@ def create_torch_dataset(
         from openpi.recording_cuts import check_legacy_recordings
         check_legacy_recordings(dataset)
     if repo_id is not None:
-        dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
-        dataset = lerobot_dataset.LeRobotDataset(
+        dataset_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_id)
+        dataset = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDataset,
             data_config.repo_id,
             delta_timestamps={
                 key: [t / dataset_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys
