@@ -1,3 +1,4 @@
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 import logging
 from pathlib import Path
@@ -318,7 +319,7 @@ class RevisionMultiLeRobotDataset(lerobot_dataset.MultiLeRobotDataset):
         self._datasets = []
         for repo_id in repo_ids:
             root, commit = download_dataset(repo_id, revision)
-            self._datasets.append(lerobot_dataset.LeRobotDataset(
+            self._datasets.append(hf_snapshot.open_dataset(lerobot_dataset.LeRobotDataset,
                 repo_id, root=root, revision=commit, delta_timestamps=delta_timestamps,
                 tolerance_s=self.tolerances_s[repo_id],
             ))
@@ -340,7 +341,7 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         raise ValueError("repo_ids must be non-empty. Cannot create dataset.")
     fps_meta: lerobot_dataset.LeRobotDatasetMetadata | None = None
     root, commit = download_dataset(repo_ids[0], data_config.revision, metadata_only=True)
-    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], root=root, revision=commit)
+    fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0], root=root, revision=commit)
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
     dataset = RevisionMultiLeRobotDataset(repo_ids, data_config.revision, delta_timestamps)
     from openpi.recording_cuts import check_legacy_recordings
