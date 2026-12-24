@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 from typing import Protocol, SupportsIndex, TypeVar
 
@@ -398,9 +399,9 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
     if not repo_ids:
         raise ValueError("repo_ids must be non-empty. Cannot create dataset.")
     fps_meta: lerobot_dataset.LeRobotDatasetMetadata | None = None
-    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=False)
+    fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0], force_cache_sync=False)
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
-    dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
+    dataset = hf_snapshot.open_multi(lerobot_dataset.MultiLeRobotDataset, repo_ids, delta_timestamps=delta_timestamps)
     raw_dataset = dataset
     train_episodes = None
     if data_config.train_episode_indices is not None:
