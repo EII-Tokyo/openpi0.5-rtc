@@ -32,5 +32,17 @@ class LosslessPreviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'640x480'):encode_preview(frames,{c:1 for c in CAMERAS},1)
 
 
+class TestPreviewOrigin(unittest.TestCase):
+    def test_only_the_explicit_gopro_view_is_tagged(self):
+        frames = {name: np.zeros((480, 640, 3), np.uint8) for name in CAMERAS}
+        stamps = dict.fromkeys(CAMERAS, 1.0)
+        for topic in ("/cam_high", "/cam_high_gopro"):
+            packet, _, _ = encode_preview(frames, stamps, 42, high_topic=topic)
+            length = struct.unpack("!I", packet[:4])[0]
+            rows = json.loads(packet[4:4 + length])["cameras"]
+            self.assertEqual([row["source_topic"] for row in rows],
+                             [topic, "/cam_low", "/cam_left_wrist", "/cam_right_wrist"])
+
+
 if __name__ == '__main__':
     unittest.main()
