@@ -11,6 +11,8 @@ services:
       - openpi_server_low_level
       # - openpi_server_qwen_high_level
     environment:
+      - OPENPI_REQUIRE_GPT_200=1
+      - OPENPI_HIGH_LEVEL_DATASET_DIR=/high-level-data
       # examples/aloha_real/main.py 默认连本机策略；跨机时在 shell 或 .env 里设置这两项。
       - OPENPI_LOW_LEVEL_HOST=${OPENPI_LOW_LEVEL_HOST:-127.0.0.1}
       - OPENPI_HIGH_LEVEL_HOST=${OPENPI_HIGH_LEVEL_HOST:-127.0.0.1}
@@ -27,6 +29,11 @@ services:
     network_mode: host
     privileged: true
     volumes:
+      - type: bind
+        source: /home/eii/high-level-datasets
+        target: /high-level-data
+        bind:
+          create_host_path: false
       - $PWD:/app
 
   aloha_ros_nodes:
