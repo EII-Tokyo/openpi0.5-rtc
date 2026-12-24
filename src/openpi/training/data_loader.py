@@ -1,3 +1,4 @@
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 import logging
 import multiprocessing
@@ -302,27 +303,25 @@ def create_torch_dataset(
     fps_meta: lerobot_dataset.LeRobotDatasetMetadata | None = None
     if repo_ids is not None and len(repo_ids) > 0:
         if len(repo_ids) == 1:
-            fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], revision="main", force_cache_sync=False)
-            dataset = lerobot_dataset.LeRobotDataset(
+            fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0], force_cache_sync=False)
+            dataset = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDataset,
                 repo_ids[0],
-                revision="main",
                 force_cache_sync=force_cache_sync,
                 delta_timestamps=_delta_timestamps(fps_meta.fps),
             )
             from openpi.recording_cuts import check_legacy_recordings
             check_legacy_recordings(dataset)
         else:
-            fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=False)
+            fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0], force_cache_sync=False)
             dataset = MultiLeRobotDatasetWithOptionalKeys(
                 repo_ids,
                 delta_timestamps=_delta_timestamps(fps_meta.fps),
                 optional_defaults={"subtask": "", "train_action": True},
             )
     elif repo_id is not None:
-        fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id, revision="main", force_cache_sync=False)
-        dataset = lerobot_dataset.LeRobotDataset(
+        fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_id, force_cache_sync=False)
+        dataset = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDataset,
             repo_id,
-            revision="main",
             force_cache_sync=force_cache_sync,
             delta_timestamps=_delta_timestamps(fps_meta.fps),
         )
