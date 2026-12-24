@@ -19,7 +19,15 @@ services:
     tty: true
     network_mode: host
     privileged: true
+    environment:
+      - OPENPI_REQUIRE_GPT_200=1
+      - OPENPI_HIGH_LEVEL_DATASET_DIR=/high-level-data
     volumes:
+      - type: bind
+        source: /home/eii/high-level-datasets
+        target: /high-level-data
+        bind:
+          create_host_path: false
       - $PWD:/app
 
   aloha_ros_nodes:
