@@ -1,5 +1,6 @@
 """Read verified local ALOHA Parquet and video snapshots without importing LeRobot."""
 
+from openpi import hf_snapshot
 from bisect import bisect_right
 from collections import OrderedDict
 import json
@@ -50,6 +51,7 @@ class ParquetRepo:
             raise ValueError("Mistake-only masking is incompatible with subtask stages")
         self.mistake_only = mistake_only
         self.root = root / repo_id
+        self.hf_revision = hf_snapshot.local_revision(repo_id, self.root)
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
         self.camera_high_type = ""
