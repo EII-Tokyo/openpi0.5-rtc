@@ -33,6 +33,11 @@ export function CameraGrid({
   const t = translations[language]
   const canvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({})
   const primaryCamera = 'cam_high'
+  const [isGoPro, setIsGoPro] = useState(false)
+  const [modelView, setModelView] = useState(true)
+  const modelViewRef = useRef(true) // Preview toggle must never reopen the camera stream.
+  const highLabels = language === 'ja' ? ['モデル', '全景'] : ['Model', 'Full']
+
   const secondaryCameras = CAMERAS.filter((camera) => camera.key !== primaryCamera)
 
   const [stats, setStats] = useState<Record<string, FrameStats>>({})
@@ -71,7 +76,7 @@ export function CameraGrid({
           const header = JSON.parse(new TextDecoder().decode(new Uint8Array(packet,4,size)))
           if (header.codec !== 'png' || header.cameras.length !== 4) throw new Error('Expected four lossless cameras')
           let offset = 4+size
-          const draws = header.cameras.map((frame: {name: string; bytes: number; width: number; height: number; received_unix: number}) => {
+          const draws = header.cameras.map((frame: {name: string; bytes: number; width: number; height: number; received_unix: number; source_topic?: string}) => {
             if (!CAMERAS.some(c => c.key === frame.name) || frame.width !== 640 || frame.height !== 480 || frame.bytes <= 0 || offset+frame.bytes > packet.byteLength) throw new Error('Invalid PNG camera frame')
             const blob = new Blob([new Uint8Array(packet,offset,frame.bytes)], {type:'image/png'})
             offset += frame.bytes
@@ -84,8 +89,24 @@ export function CameraGrid({
                 const context = canvas?.getContext('2d')
                 if (!canvas || !context) return
                 if (bitmap.width !== 640 || bitmap.height !== 480) throw new Error('PNG dimensions changed')
-                if (canvas.width !== 640 || canvas.height !== 480) { canvas.width=640; canvas.height=480 }
-                context.drawImage(bitmap,0,0)
+                // The live web bridge sends the entire 1920×1080 GoPro image squeezed into
+                // 640×480. Map the model's original x=412..1491 interval before drawing.
+                // This is a display transform only. Ordinary cameras and recordings stay untouched.
+                const high = frame.name === primaryCamera && frame.source_topic === '/cam_high_gopro'
+                if (frame.name === primaryCamera) setIsGoPro(high)
+                const crop = high && modelViewRef.current
+                const width = crop ? 480 : 640
+                const height = high && !crop ? 360 : 480
+                if (canvas.width !== width) canvas.width = width
+                if (canvas.height !== height) canvas.height = height
+                if (crop) {
+                  context.drawImage(bitmap, bitmap.width * 412 / 1920, 0,
+                    bitmap.width * 1080 / 1920, bitmap.height, 0, 0, width, height)
+                } else {
+                  context.drawImage(bitmap, 0, 0, width, height)
+                }
+                canvas.dataset.view = crop ? 'gopro-high-1080p-x412-v1' : 'full'
+
                 const now = Date.now()
                 const sample = samples[frame.name] ?? {times:[],ages:[],decodes:[],received:0,width:640,height:480}
                 sample.times.push(now);sample.times=sample.times.slice(-120)
@@ -143,13 +164,30 @@ export function CameraGrid({
   const tips = calibration?.run_tips
   const renderTip = (name: string) => {
     const tip = name === 'cam_high' || name === 'cam_low' ? tips?.[name] : null
+    // Existing tip coordinates were calibrated in the original 4:3 view.
+    if (name === primaryCamera && isGoPro) return null
     return tip ? <NozzleMarker point={tip} label={language === 'ja' ? 'ノズル先端' : language === 'zh' ? '喷嘴顶端' : 'Nozzle tip'} /> : null
   }
 
   const renderOverlay = (label: string, name: string) => {
     const missing = (name === 'cam_high' || name === 'cam_low') && tips?.[name] === null
     const missedLabel = language === 'ja' ? 'ノズル未検出' : language === 'zh' ? '喷嘴未识别' : 'Nozzle not detected'
-    return <span className="camera-name-label">{label}{missing ? ` · ${missedLabel}` : ''}</span>
+    return <><span className="camera-name-label">{label}{missing ? ` · ${missedLabel}` : ''}</span>
+      {name === primaryCamera && isGoPro && (
+        <div role="group" aria-label="GoPro" style={{display:'flex', marginLeft:4, padding:2, borderRadius:20, background:'#fffffff2', pointerEvents:'auto'}}>
+          {highLabels.map((text,i) => {
+            const selected = modelView === (i === 0)
+            return <button type="button" key={i} aria-pressed={selected}
+              title={i === 0 ? 'GoPro · 1080 × 1080 · x = 412' : 'GoPro · 1920 × 1080'}
+              style={{cursor:'pointer', padding:'2px 7px', border:'none', borderRadius:18, minHeight:20,
+                background:selected?'#17232d':'transparent', color:selected?'white':'#303d46', font:'600 11px system-ui'}}
+              onClick={() => {modelViewRef.current = i === 0; setModelView(i === 0)}}>
+              {text}
+            </button>
+          })}
+        </div>
+      )}
+    </>
   }
 
   return (
