@@ -6,6 +6,9 @@ import base64
 from dataclasses import dataclass
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+
+from openpi_client.runtime.gpt_archive_200 import ArchivedCall, WireSession, decision, discard_future
 import io
 import json
 import math
@@ -60,6 +63,7 @@ class MemoryUpdate:
     events: tuple
     cycle_complete: bool = False
     phase: str | None = None
+    archive_directory: str | None = None
 
 
 def image_uint8(image):
@@ -84,6 +88,7 @@ def jpeg_url(image):
 
 class GptMemoryBackend:
     def __init__(self, *, model="gpt-5.4", api_key=None, base_url="https://api.openai.com/v1", timeout=45, reasoning_effort="none"):
+        self._wire_session = WireSession()
         self.reasoning_effort = reasoning_effort
         self.model, self.key = model, api_key or os.environ.get("OPENAI_API_KEY")
         if not self.key:
@@ -101,21 +106,23 @@ class GptMemoryBackend:
                 "reasoning": {"effort": self.reasoning_effort}, "text": {"format": {"type": "json_schema", "name": "robot_long_memory", "strict": True, "schema": MEMORY_SCHEMA}}}
         request = urllib.request.Request(self.url, data=json.dumps(body).encode(),
                     headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            result = json.load(response)
-        self.last_usage = result.get("usage", {})
-        self.last_model = result.get("model", self.model)
-        self.last_response_id = result.get("id")
-        self.last_status = result.get("status")
-        if result.get("status") != "completed":
-            raise RuntimeError("High-level response did not complete")
-        texts = [b["text"] for x in result.get("output", []) for b in x.get("content", []) if b.get("type") == "output_text"]
-        payload = json.loads("".join(texts))
-        events = decode_memory(json.dumps({"events": payload["events"]}), now_s=now_s)
-        complete = payload["cycle_complete"]
-        if not isinstance(complete, bool) or (complete and events):
-            raise ValueError("Completed cycles require an empty memory")
-        return MemoryUpdate(events, complete, payload["current_phase"])
+        with ArchivedCall(request, session=self._wire_session, frames=frames) as trace:
+            result = json.loads(trace.send(self.timeout))
+            self.last_usage = result.get("usage", {})
+            self.last_model = result.get("model", self.model)
+            self.last_response_id = result.get("id")
+            self.last_status = result.get("status")
+            if result.get("status") != "completed":
+                raise RuntimeError("High-level response did not complete")
+            texts = [b["text"] for x in result.get("output", []) for b in x.get("content", []) if b.get("type") == "output_text"]
+            payload = json.loads("".join(texts))
+            events = decode_memory(json.dumps({"events": payload["events"]}), now_s=now_s)
+            complete = payload["cycle_complete"]
+            if not isinstance(complete, bool) or (complete and events):
+                raise ValueError("Completed cycles require an empty memory")
+            value = MemoryUpdate(events, complete, payload["current_phase"])
+            trace.parsed = payload
+            return replace(value, archive_directory=str(trace.directory))
 
 
 class MemorySupervisor:
@@ -127,6 +134,8 @@ class MemorySupervisor:
         self.reset()
 
     def reset(self):
+        if isinstance(self.backend, GptMemoryBackend):
+            self.backend._wire_session.epoch += 1
         self.generation = getattr(self, "generation", 0) + 1
         self.memory, self.frames = (), deque()
         self.completed_cycles = 0
@@ -134,14 +143,18 @@ class MemorySupervisor:
         self.last_capture = self.last_request = self.last_observed = -math.inf
         self.error = None
         if self.future is not None:
+            self.future.add_done_callback(discard_future)
             self.future.cancel()
         self.future = None
 
     def _poll(self):
         if self.future is None or not self.future.done():
             return
+        directory = None
+        accepted = True
         try:
             generation, requested_at, memory, latency = self.future.result()
+            directory = getattr(memory, "archive_directory", None)
             if generation == self.generation:
                 # Also validate custom/local high-level backends before accepting their output.
                 update = memory if isinstance(memory, MemoryUpdate) else MemoryUpdate(tuple(memory))
@@ -153,6 +166,7 @@ class MemorySupervisor:
                     self.memory = ()
                     self.frames.clear()  # The next video must not borrow the old bottle's frames.
                 elif self.waiting_next_bottle and update.phase is not None and update.phase not in {"pickup", "unscrew", "dispose"}:
+                    accepted = False
                     # Idle/home descriptions are not a new target and cannot repopulate cleared memory.
                     self.memory = ()
                 else:
@@ -160,7 +174,11 @@ class MemorySupervisor:
                     if self.memory:
                         self.waiting_next_bottle = False
                 self.last_observed, self.latency_seconds, self.error = requested_at, latency, None
+                decision(directory, accepted, "accepted" if accepted else "waiting_next_bottle")
+            else:
+                decision(directory, False, "stale_generation")
         except Exception as exc:
+            decision(directory, False, "validation_failed")
             self.error = type(exc).__name__  # Never put request bodies or keys in logs.
         self.future = None
 
@@ -186,6 +204,9 @@ class MemorySupervisor:
         return encode_memory(self.memory)
 
     def close(self):
+        if self.future is not None:
+            self.future.add_done_callback(discard_future)
+            self.future = None
         self.executor.shutdown(wait=False, cancel_futures=True)
 
 

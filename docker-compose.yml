@@ -67,10 +67,17 @@ services:
     tty: true
     network_mode: host
     volumes:
+      - type: bind
+        source: /home/eii/high-level-datasets
+        target: /high-level-data
+        bind:
+          create_host_path: false
       - $PWD:/app
       - /home/eii/openpi0.5-rtc/checkpoints:/app/checkpoints:ro
       - ${OPENPI_DATA_HOME:-~/.cache/openpi}:/openpi_assets
     environment:
+      - OPENPI_REQUIRE_GPT_200=1
+      - OPENPI_HIGH_LEVEL_DATASET_DIR=/high-level-data
       - GIT_LFS_SKIP_SMUDGE=1
       - XLA_PYTHON_CLIENT_PREALLOCATE=false
       - XLA_PYTHON_CLIENT_MEM_FRACTION=0.9
