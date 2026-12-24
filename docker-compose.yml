@@ -78,8 +78,13 @@ services:
       - $PWD:/app
       - /home/eii/openpi0.5-rtc/checkpoints:/app/checkpoints:ro
       - ${OPENPI_DATA_HOME:-~/.cache/openpi}:/openpi_assets
-      - ${OPENPI_HIGH_LEVEL_ARCHIVE_HOST:-/home/eii/high-level-datasets}:/high-level-data
+      - type: bind
+        source: /home/eii/high-level-datasets
+        target: /high-level-data
+        bind:
+          create_host_path: false
     environment:
+      - OPENPI_REQUIRE_GPT_200=1
       - GIT_LFS_SKIP_SMUDGE=1
       - XLA_PYTHON_CLIENT_PREALLOCATE=false
       - XLA_PYTHON_CLIENT_MEM_FRACTION=0.9
