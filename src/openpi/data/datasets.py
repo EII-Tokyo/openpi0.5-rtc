@@ -1,3 +1,4 @@
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 import logging
 from pathlib import Path
@@ -429,11 +430,11 @@ def create_torch_dataset(data_config: _config.LeRobotAlohaDataConfig, action_hor
         prepared_root = lerobot_dataset.HF_LEROBOT_HOME / subdir
         if not all((prepared_root / repo / "meta/info.json").is_file() for repo in repo_ids):
             raise ValueError("Prepared dataset snapshots are incomplete.")
-    fps_meta = lerobot_dataset.LeRobotDatasetMetadata(
+    fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata,
         repo_ids[0], root=prepared_root / repo_ids[0] if prepared_root is not None else None, force_cache_sync=False
     )
     delta_timestamps = {"action": [t / fps_meta.fps for t in range(action_horizon)]}
-    dataset = lerobot_dataset.MultiLeRobotDataset(
+    dataset = hf_snapshot.open_multi(lerobot_dataset.MultiLeRobotDataset,
         repo_ids, root=prepared_root, delta_timestamps=delta_timestamps,
         download_videos=prepared_root is None, video_backend="pyav" if prepared_root is not None else None,
     )
