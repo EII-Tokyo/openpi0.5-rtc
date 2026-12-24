@@ -1,3 +1,4 @@
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 import logging
 import multiprocessing
@@ -266,15 +267,15 @@ def create_torch_dataset(
         return FakeDataset(model_config, num_samples=1024)
     fps_meta: lerobot_dataset.LeRobotDatasetMetadata | None = None
     if repo_ids is not None and len(repo_ids) > 0:
-        fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0], force_cache_sync=True)
+        fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0], force_cache_sync=False)
         delta_timestamps = {key: [t / fps_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys}
-        dataset = lerobot_dataset.MultiLeRobotDataset(repo_ids, delta_timestamps=delta_timestamps)
+        dataset = hf_snapshot.open_multi(lerobot_dataset.MultiLeRobotDataset, repo_ids, delta_timestamps=delta_timestamps)
         from openpi.recording_cuts import check_legacy_recordings
         check_legacy_recordings(dataset)
     elif repo_id is not None:
-        fps_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id, force_cache_sync=True)
+        fps_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_id, force_cache_sync=False)
         delta_timestamps = {key: [t / fps_meta.fps for t in range(action_horizon)] for key in data_config.action_sequence_keys}
-        dataset = lerobot_dataset.LeRobotDataset(
+        dataset = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDataset,
             data_config.repo_id,
             delta_timestamps=delta_timestamps,
         )
