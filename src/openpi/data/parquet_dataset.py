@@ -1,5 +1,6 @@
 """Read verified local ALOHA Parquet and video snapshots without importing LeRobot."""
 
+from openpi import hf_snapshot
 from bisect import bisect_right
 from collections import OrderedDict
 import json
@@ -52,6 +53,7 @@ class ParquetRepo:
                  six_task_catalog=False, camera_high_type=None, binary_current_task=False, three_current_tasks=False,
                  use_action_loss_mask=False):
         self.root = root / repo_id
+        self.hf_revision = hf_snapshot.local_revision(repo_id, self.root)
         self.repo_id = repo_id
         info = json.loads((self.root / "meta/info.json").read_text())
         self.camera_high_type = camera_high_type
