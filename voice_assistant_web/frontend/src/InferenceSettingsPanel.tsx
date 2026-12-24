@@ -1,28 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { apiBase } from './services/api'
+import { MistakeConditioning } from './MistakeConditioning'
+import type { AppLanguage } from './i18n'
+
 
 type Settings = { operator: string | null; rating: number | null; camera_low_position: 'front' | 'rear' | null }
-type ResponseSettings = Settings & { operators: string[] }
+type CaptureOperator = { value: string; label: string }
+type ResponseSettings = Settings & { operators: string[]; capture_operators?: CaptureOperator[] }
+type Props = Settings & { open: boolean; language: AppLanguage }
 
-type Props = Settings & { open: boolean; onClose: () => void }
-
-export function InferenceSettingsPanel({ operator, rating, camera_low_position, open, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    if (open && !element?.open) element?.showModal()
-    else if (!open && element?.open) element.close()
-  }, [open])
+export function InferenceSettingsPanel({ operator, rating, camera_low_position, open, language }: Props) {
+  const t = (en: string, ja: string) => language === 'ja' ? ja : en
   const [value, setValue] = useState<Settings>({ operator: null, rating: null, camera_low_position: null })
   const [saved, setSaved] = useState<Settings | null>(null)
   const [operators, setOperators] = useState<string[]>([])
+  const [captureOperators, setCaptureOperators] = useState<CaptureOperator[]>([])
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('Loading inference settings…')
+  const [message, setMessage] = useState<'loading' | 'loaded' | 'saved' | 'loadError' | 'saveError'>('loading')
   const [failed, setFailed] = useState(false)
-
   const accept = (data: ResponseSettings) => {
     const settings = { operator: data.operator, rating: data.rating, camera_low_position: data.camera_low_position ?? null }
     setOperators(data.operators)
+    setCaptureOperators(data.capture_operators ?? [])
     setValue(settings)
     setSaved(settings)
   }
@@ -33,11 +32,11 @@ export function InferenceSettingsPanel({ operator, rating, camera_low_position, 
       const response = await fetch(`${apiBase}/api/inference-settings`)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       accept(await response.json())
-      setMessage('Save to apply to the current task immediately.')
+      setMessage('loaded')
       setFailed(false)
     } catch {
       setFailed(true)
-      setMessage('Could not load inference settings. Retry to edit.')
+      setMessage('loadError')
     } finally {
       setBusy(false)
     }
@@ -55,37 +54,36 @@ export function InferenceSettingsPanel({ operator, rating, camera_low_position, 
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       accept(await response.json())
-      setMessage('Saved. Applying to the current task’s next inference.')
+      setMessage('saved')
       setFailed(false)
     } catch {
       setFailed(true)
-      setMessage('Could not save. The previous settings are still in use.')
+      setMessage('saveError')
     } finally {
       setBusy(false)
     }
   }
 
+  const messages = {
+    loading: t('Loading…', '読み込み中…'),
+    loaded: t('Changes apply on the next inference.', '変更は次の推論から反映されます。'),
+    saved: t('Saved for the next inference.', '保存しました。次の推論から反映されます。'),
+    loadError: t('Could not load inference settings. Retry to edit.', '推論条件を読み込めませんでした。再読み込みしてください。'),
+    saveError: t('Could not save. The previous settings are still in use.', '保存できませんでした。前の設定が引き続き使用されます。'),
+  }
+  const unspecified = t('Unspecified', '指定なし')
+  const positionLabel = (position: Settings['camera_low_position']) => position === 'front'
+    ? t('Near side of the workbench', '作業台の手前側')
+    : position === 'rear' ? t('Far side of the workbench', '作業台の奥側') : unspecified
+  const captureSelection = captureOperators.find(option => option.value === value.operator)
+  const activeCapture = captureOperators.find(option => option.value === operator)
   const dirty = saved !== null && (saved.operator !== value.operator || saved.rating !== value.rating || saved.camera_low_position !== value.camera_low_position)
   return (
-    <dialog ref={dialog} id="inference-conditioning" className="inference-settings-drawer"
-      aria-labelledby="inference-conditioning-title" onClose={onClose}
-      onCancel={event => { event.preventDefault(); onClose() }}
-      onClick={event => {
-        if (event.target !== event.currentTarget) return
-        const rect = event.currentTarget.getBoundingClientRect()
-        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
-      }}>
-      <div className="motor-drawer-header">
-        <div>
-          <p className="conditioning-eyebrow">MODEL INPUT</p>
-          <h2 id="inference-conditioning-title">Inference conditioning</h2>
-        </div>
-        <button className="conditioning-close" type="button" aria-label="Close inference conditioning" onClick={onClose}>×</button>
-      </div>
-      <p className="conditioning-description">Update the current task’s conditions in real time.</p>
+    <section aria-label={t('Inference conditions', '推論条件')}>
       <div className="conditioning-body">
+        <MistakeConditioning open={open} language={language} />
         <fieldset className="conditioning-fieldset" disabled={!saved || busy}>
-          <legend>Camera low position</legend>
+          <legend>{t('Lower camera position', '下部カメラの設置位置')}</legend>
           <div className="conditioning-operators">
             {([null, 'front', 'rear'] as const).map(position => (
               <label className="conditioning-option" key={position ?? 'unset'}>
@@ -94,8 +92,8 @@ export function InferenceSettingsPanel({ operator, rating, camera_low_position, 
                   onChange={() => setValue({ ...value, camera_low_position: position })} />
                 <span className="conditioning-person">
                   <span className="conditioning-person-text">
-                    <strong>{position === 'front' ? 'Near side' : position === 'rear' ? 'Far side' : 'Unspecified'}</strong>
-                    <small>{position ? `${position === 'front' ? 'near' : 'far'} side of the workbench` : 'No camera position override'}</small>
+                    <strong>{position === 'front' ? t('Near side', '手前側') : position === 'rear' ? t('Far side', '奥側') : unspecified}</strong>
+                    <small>{position ? positionLabel(position) : t('No camera position override', 'カメラの設置位置を指定しません')}</small>
                   </span>
                   <span className="conditioning-check" aria-hidden="true" />
                 </span>
@@ -104,7 +102,7 @@ export function InferenceSettingsPanel({ operator, rating, camera_low_position, 
           </div>
         </fieldset>
         <fieldset className="conditioning-fieldset" disabled={!saved || busy}>
-          <legend>Operator</legend>
+          <legend>{t('Operator', '操作者')}</legend>
           <div className="conditioning-operators">
             {[null, ...operators].map(name => (
               <label className="conditioning-option" key={name ?? 'unspecified'}>
@@ -116,49 +114,62 @@ export function InferenceSettingsPanel({ operator, rating, camera_low_position, 
                     {name ? name.split(' ').map(part => part[0]).join('') : '—'}
                   </span>
                   <span className="conditioning-person-text">
-                    <strong>{name ?? 'Unspecified'}</strong>
-                    {!name && <small>No operator condition</small>}
+                    <strong>{name ?? unspecified}</strong>
+                    {!name && <small>{t('No operator condition', '操作者を指定しません')}</small>}
                   </span>
                   <span className="conditioning-check" aria-hidden="true" />
                 </span>
               </label>
             ))}
           </div>
+          {captureOperators.length > 0 && (
+            <div className="conditioning-capture-operator">
+              <label htmlFor="inference-capture-operator">{t('Real-robot rollout operator', '実機データ収集時の操作者')}</label>
+              <select id="inference-capture-operator" value={captureSelection?.value ?? ''}
+                onChange={event => setValue({ ...value, operator: event.target.value || null })}>
+                <option value="">{t('Select a capture model', '収集時のモデルを選択')}</option>
+                {captureOperators.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+              {captureSelection && <small title={captureSelection.value}>{captureSelection.value}</small>}
+            </div>
+          )}
         </fieldset>
         <fieldset className="conditioning-fieldset" disabled={!saved || busy}>
-          <legend>Rating</legend>
+          <legend>{t('Rating', '評価')}</legend>
           <div className="conditioning-rating-header">
-            <span>{value.rating === null ? 'No rating selected' : `Selected: ${value.rating} / 5`}</span>
+            <span>{value.rating === null ? t('No rating selected', '評価の指定なし') : `${t('Selected', '選択中')} · ${value.rating} / 5`}</span>
             <button className="conditioning-clear" type="button" disabled={value.rating === null}
-              onClick={() => setValue({ ...value, rating: null })}>Clear</button>
+              onClick={() => setValue({ ...value, rating: null })}>{t('Clear', '解除')}</button>
           </div>
           <div className="conditioning-rating">
             {[1, 2, 3, 4, 5].map(score => (
               <label className="conditioning-option" key={score}>
-                <input className="conditioning-radio" type="radio" name="inference-rating" aria-label={`Rating ${score}`}
+                <input className="conditioning-radio" type="radio" name="inference-rating" aria-label={`${t('Rating', '評価')} ${score}`}
                   value={score} checked={value.rating === score}
                   onChange={() => setValue({ ...value, rating: score })} />
                 <span className="conditioning-score">{score}</span>
               </label>
             ))}
           </div>
-          <div className="conditioning-scale"><span>Lower</span><span>Higher</span></div>
+          <div className="conditioning-scale"><span>{t('Lower', '低い')}</span><span>{t('Higher', '高い')}</span></div>
         </fieldset>
       </div>
       <div className="conditioning-footer">
         <button className="conditioning-save" type="button" disabled={!saved || busy || !dirty}
-          onClick={() => void save()}>{busy ? 'Saving…' : 'Apply now'}</button>
+          onClick={() => void save()}>{busy ? t('Saving…', '保存中…') : t('Apply', '適用')}</button>
         {failed && !saved && <button className="ghost-button" type="button" disabled={busy}
-          onClick={() => void load()}>Retry</button>}
+          onClick={() => void load()}>{t('Retry', '再読み込み')}</button>}
         <p className={`conditioning-status${failed ? ' error' : ''}`} role={failed ? 'alert' : 'status'}>
-          {failed ? message : dirty ? 'Unsaved changes. Apply to update the running task.' : message}
+          {dirty && !failed ? t('Unsaved changes', '未保存の変更があります') : messages[message]}
         </p>
         <div className="conditioning-active">
-          <span className="conditioning-eyebrow">ACTIVE TASK</span>
-          <span>{operator ?? 'Unspecified operator'} <span aria-hidden="true">·</span> {rating === null ? 'No rating' : `Rating ${rating}`}</span>
-          <span>Camera low: {camera_low_position === 'front' ? 'near side of the workbench' : camera_low_position === 'rear' ? 'far side of the workbench' : 'unspecified'}</span>
+          <span className="conditioning-eyebrow">{t('ACTIVE TASK', '実行中のタスクに適用された条件')}</span>
+          <span>{activeCapture?.label ?? operator ?? t('Unspecified operator', '操作者の指定なし')} <span aria-hidden="true">·</span> {rating === null ? t('No rating', '評価の指定なし') : `${t('Rating', '評価')} ${rating}`}</span>
+          <span>{t('Lower camera', '下部カメラ')} · {positionLabel(camera_low_position)}</span>
         </div>
       </div>
-    </dialog>
+    </section>
   )
 }
