@@ -27,6 +27,7 @@ class CameraBridge:
         self._preview_packet = None
         self._preview_pngs = {}
         self._preview_header = {}
+        self._preview_high_topic = "/cam_high"
         self._preview_times = deque(maxlen=120)
         self._encoder_error = None
         self._preview_thread = None
@@ -71,6 +72,11 @@ class CameraBridge:
                     if frame is None:
                         return
                     with self._lock:
+                        # Update source identity and pixels under the same lock, including ROS remappings.
+                        if camera_name == "cam_high":
+                            is_gopro = (getattr(image.header, "frame_id", "") == "cam_high_gopro"
+                                        and frame.shape == (1080, 1920, 3))
+                            self._preview_high_topic = "/cam_high_gopro" if is_gopro else "/cam_high"
                         self._latest_raw_bgr[camera_name] = frame.copy()
                         self._latest_timestamps[camera_name] = time.time()
 
@@ -104,9 +110,13 @@ class CameraBridge:
                 with self._lock:
                     frames = {name: frame.copy() for name, frame in self._latest_raw_bgr.items()}
                     stamps = dict(self._latest_timestamps)
+                    high_topic = self._preview_high_topic
                 if set(frames) == set(self.camera_names):
                     sequence += 1
-                    packet, images, header = encode_preview(frames, stamps, sequence)
+                    # Downsample only the web copy. The client maps the 1080 square from source coordinates.
+                    if high_topic == "/cam_high_gopro":
+                        frames["cam_high"] = cv2.resize(frames["cam_high"], (640, 480), interpolation=cv2.INTER_AREA)
+                    packet, images, header = encode_preview(frames, stamps, sequence, high_topic=high_topic)
                     with self._lock:
                         # One latest packet only, shared by every preview viewer.
                         self._preview_packet, self._preview_pngs, self._preview_header = packet, images, header
