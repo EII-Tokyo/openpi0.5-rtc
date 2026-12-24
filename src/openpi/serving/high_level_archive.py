@@ -1,4 +1,4 @@
-"""Durable local visual instruction records; never includes credentials."""
+"""Durable visual instruction records on host 200; never includes credentials."""
 from __future__ import annotations
 import base64
 import copy
@@ -32,7 +32,11 @@ def atomic_json(path, value):
 
 class HighLevelArchive:
     def __init__(self, root):
+        from openpi_client.runtime.gpt_archive_200 import verify_deployment
+
         self.root = Path(root)
+        self._verify_storage = verify_deployment
+        self._verify_storage(self.root)
         self.session = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + uuid.uuid4().hex[:12]
         self.directory = self.root / 'sessions' / self.session
         self.lock = threading.Lock()
@@ -45,6 +49,7 @@ class HighLevelArchive:
 
     def prepare(self, body, record):
         """Save images and exact reconstructible request BEFORE any paid call."""
+        self._verify_storage(self.root)
         directory = self.directory / f"e{record['epoch']:04d}-r{record['seq']:08d}"
         request = copy.deepcopy(body)
         for message in request['input']:
@@ -73,6 +78,7 @@ class HighLevelArchive:
         return str(directory)
 
     def finish(self, directory, record, response=None):
+        self._verify_storage(self.root)
         directory = Path(directory)
         if response is not None:
             atomic_bytes(directory / 'response.json', response)
@@ -86,6 +92,7 @@ class HighLevelArchive:
                 os.fsync(f.fileno())
 
     def outcome(self, directory, value):
+        self._verify_storage(self.root)
         atomic_json(Path(directory) / 'application.json', value)
 
 def reconstruct_request(root, directory):
