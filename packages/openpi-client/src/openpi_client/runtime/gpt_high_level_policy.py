@@ -140,6 +140,9 @@ class GptHighLevelPolicy:
         self._image_mode = image_mode
         self._state_subtask_pairs: list[tuple[str, str]] = []
         self._start_subtasks: tuple[str, ...] = ()
+        from openpi_client.runtime.gpt_archive_200 import WireSession
+
+        self._wire_session = WireSession()
 
     def set_config(
         self,
@@ -164,7 +167,7 @@ class GptHighLevelPolicy:
         self._start_subtasks = tuple(start_subtasks)
 
     def reset(self) -> None:
-        pass
+        self._wire_session.epoch += 1
 
     def infer_subtask(self, obs: dict[str, Any]) -> dict[str, Any]:
         if not self._api_key:
@@ -363,71 +366,76 @@ Rules:
             method="POST",
             headers=headers,
         )
-        started_at = time.perf_counter()
-        try:
-            with urllib.request.urlopen(req, timeout=120) as response:
-                response_body = response.read()
-                request_id = response.headers.get("x-request-id")
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"High-level API HTTP {exc.code}: {detail}") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"High-level API request failed: {exc}") from exc
-        elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+        from openpi_client.runtime.gpt_archive_200 import ArchivedCall, observed_stamps
 
-        parsed = json.loads(response_body.decode("utf-8"))
-        if self._api_mode == "chat_completions":
-            message_content = _extract_chat_output_text(parsed)
-        else:
-            message_content = _extract_responses_output_text(parsed)
-        selected_image_payloads = {
-            camera_name: _jpeg_data_url(image)
-            for camera_name, image in selected_images
-        }
-        response_id = parsed.get("id")
+        cameras = [name for name, _ in selected_images]
+        with ArchivedCall(req, session=self._wire_session, camera_names=cameras,
+                          camera_timestamps=observed_stamps(obs, cameras)) as trace:
+            started_at = time.perf_counter()
+            try:
+                response_body = trace.send(120)
+                request_id = trace.request_id
+            except urllib.error.HTTPError as exc:
+                detail = trace.raw.decode("utf-8", errors="replace")
+                raise RuntimeError(f"High-level API HTTP {exc.code}: {detail}") from exc
+            except urllib.error.URLError as exc:
+                raise RuntimeError(f"High-level API request failed: {exc}") from exc
+            elapsed_ms = (time.perf_counter() - started_at) * 1000.0
 
-        logging.info(
-            "High-level inference ok api_mode=%s model=%s image_mode=%s cameras=%s elapsed_ms=%.1f request_id=%s client_request_id=%s",
-            self._api_mode,
-            self._model,
-            self._image_mode,
-            [name for name, _ in selected_images],
-            elapsed_ms,
-            request_id,
-            client_request_id,
-        )
-        return {
-            "subtask_text": message_content,
-            "server_timing": {
-                "provider": "gpt",
-                "endpoint": endpoint_path.removeprefix("/v1/"),
-                "model": self._model,
-                "image_mode": self._image_mode,
-                "api_base": self._api_base,
-                "api_mode": self._api_mode,
-                "num_images": len(selected_images),
-                "elapsed_ms": round(elapsed_ms, 1),
-                "response_id": response_id,
-                "request_id": request_id,
-                "client_request_id": client_request_id,
-            },
-            "trace_payload": {
-                "provider": "gpt",
-                "endpoint": endpoint_path.removeprefix("/v1/"),
-                "model": self._model,
-                "image_mode": self._image_mode,
-                "api_base": self._api_base,
-                "api_mode": self._api_mode,
-                "selected_cameras": [name for name, _ in selected_images],
-                "payload_text": payload_text,
-                "system_text": system_text,
-                "images": selected_image_payloads,
-                "response_id": response_id,
-                "request_id": request_id,
-                "client_request_id": client_request_id,
-                "response_body": parsed,
-            },
-        }
+            parsed = json.loads(response_body.decode("utf-8"))
+            if self._api_mode == "chat_completions":
+                message_content = _extract_chat_output_text(parsed)
+            else:
+                message_content = _extract_responses_output_text(parsed)
+            trace.parsed = message_content
+            selected_image_payloads = {
+                camera_name: _jpeg_data_url(image)
+                for camera_name, image in selected_images
+            }
+            response_id = parsed.get("id")
+
+            logging.info(
+                "High-level inference ok api_mode=%s model=%s image_mode=%s cameras=%s elapsed_ms=%.1f request_id=%s client_request_id=%s",
+                self._api_mode,
+                self._model,
+                self._image_mode,
+                [name for name, _ in selected_images],
+                elapsed_ms,
+                request_id,
+                client_request_id,
+            )
+            return {
+                "subtask_text": message_content,
+                "server_timing": {
+                    "provider": "gpt",
+                    "endpoint": endpoint_path.removeprefix("/v1/"),
+                    "model": self._model,
+                    "image_mode": self._image_mode,
+                    "api_base": self._api_base,
+                    "api_mode": self._api_mode,
+                    "num_images": len(selected_images),
+                    "elapsed_ms": round(elapsed_ms, 1),
+                    "response_id": response_id,
+                    "request_id": request_id,
+                    "client_request_id": client_request_id,
+                },
+                "trace_payload": {
+                    "provider": "gpt",
+                    "endpoint": endpoint_path.removeprefix("/v1/"),
+                    "model": self._model,
+                    "image_mode": self._image_mode,
+                    "api_base": self._api_base,
+                    "api_mode": self._api_mode,
+                    "selected_cameras": [name for name, _ in selected_images],
+                    "payload_text": payload_text,
+                    "system_text": system_text,
+                    "images": selected_image_payloads,
+                    "response_id": response_id,
+                    "request_id": request_id,
+                    "client_request_id": client_request_id,
+                    "response_body": parsed,
+                },
+            }
 
 
 class RoutedHighLevelPolicy:
