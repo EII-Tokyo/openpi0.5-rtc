@@ -4,6 +4,9 @@ import base64,io,json,math,os,time,urllib.request
 from dataclasses import dataclass
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+
+from openpi_client.runtime.gpt_archive_200 import ArchivedCall, WireSession, decision, discard_future
 import numpy as np
 from PIL import Image
 from openpi.shared.long_memory import LongMemoryConfig,MemoryState,decode_memory,encode_memory,video_indices
@@ -27,6 +30,7 @@ MEMORY_SCHEMA['required']=list(MEMORY_SCHEMA['properties'])
 class MemoryUpdate:
     state:MemoryState
     cycle_complete:bool=False
+    archive_directory: str | None = None
 
 
 def parse_update(payload,*,max_chars=1200):
@@ -61,6 +65,7 @@ def jpeg_url(image):
 
 class GptMemoryBackend:
     def __init__(self,*,model='gpt-6-luna',api_key=None,base_url='https://api.openai.com/v1',timeout=45,reasoning_effort='none'):
+        self._wire_session = WireSession()
         self.model,self.key=model,api_key or os.environ.get('OPENAI_API_KEY')
         if not self.key:raise ValueError('OPENAI_API_KEY is not configured')
         self.url,self.timeout=base_url.rstrip('/')+'/responses',timeout
@@ -77,11 +82,14 @@ class GptMemoryBackend:
               'input':[{'role':'system','content':SYSTEM_PROMPT},{'role':'user','content':content}],
               'text':{'format':{'type':'json_schema','name':'robot_summary_memory','strict':True,'schema':MEMORY_SCHEMA}}}
         req=urllib.request.Request(self.url,data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+self.key,'Content-Type':'application/json'})
-        with urllib.request.urlopen(req,timeout=self.timeout) as response:result=json.load(response)
-        self.last_usage=result.get('usage',{});self.last_response_id=result.get('id');self.last_model=result.get('model',self.model)
-        if result.get('status')!='completed':raise RuntimeError('Incomplete high-level reply')
-        text=''.join(b['text'] for item in result.get('output',[]) for b in item.get('content',[]) if b.get('type')=='output_text')
-        return parse_update(json.loads(text))
+        with ArchivedCall(req, session=self._wire_session, frames=frames) as trace:
+            result = json.loads(trace.send(self.timeout))
+            self.last_usage=result.get('usage',{});self.last_response_id=result.get('id');self.last_model=result.get('model',self.model)
+            if result.get('status')!='completed':raise RuntimeError('Incomplete high-level reply')
+            text=''.join(b['text'] for item in result.get('output',[]) for b in item.get('content',[]) if b.get('type')=='output_text')
+            value = parse_update(json.loads(text))
+            trace.parsed = json.loads(text)
+            return replace(value, archive_directory=str(trace.directory))
 
 
 class MemorySupervisor:
@@ -90,17 +98,24 @@ class MemorySupervisor:
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='visual-summary');self.future=None;self.reset()
 
     def reset(self):
+        if isinstance(self.backend, GptMemoryBackend):
+            self.backend._wire_session.epoch += 1
         self.generation=getattr(self,'generation',0)+1
         self.memory,self.frames=MemoryState(),deque()
         self.completed_cycles=0;self.waiting_next_bottle=True
         self.last_capture=self.last_request=self.last_observed=-math.inf;self.error=None
-        if self.future is not None:self.future.cancel()
+        if self.future is not None:
+            self.future.add_done_callback(discard_future)
+            self.future.cancel()
         self.future=None
 
     def _poll(self):
         if self.future is None or not self.future.done():return
+        directory = None
+        accepted = True
         try:
             generation,requested_at,update,latency=self.future.result()
+            directory = getattr(update, "archive_directory", None)
             if generation==self.generation:
                 if not isinstance(update,MemoryUpdate):raise ValueError('Backend must return a summary update')
                 # Validate custom local models against the exact same schema.
@@ -110,12 +125,18 @@ class MemorySupervisor:
                     self.completed_cycles+=int(not self.waiting_next_bottle);self.waiting_next_bottle=True
                     self.memory=MemoryState();self.frames.clear()
                 elif self.waiting_next_bottle and (not state.bottle_description or any(x in state.current_task.lower() for x in ('return home','return to initial','wait for','remain idle'))):
+                    accepted = False
                     self.memory=MemoryState()
                 else:
                     self.memory=state
                     if state.bottle_description:self.waiting_next_bottle=False
                 self.last_observed,self.latency_seconds,self.error=requested_at,latency,None
-        except Exception as exc:self.error=type(exc).__name__
+                decision(directory, accepted, "accepted" if accepted else "waiting_next_bottle")
+            else:
+                decision(directory, False, "stale_generation")
+        except Exception as exc:
+            decision(directory, False, "validation_failed")
+            self.error=type(exc).__name__
         self.future=None
 
     def observe(self,images,*,now_s,task):
@@ -133,7 +154,11 @@ class MemorySupervisor:
             self.last_request=now_s;self.future=self.executor.submit(update)
         return encode_memory(self.memory)
 
-    def close(self):self.executor.shutdown(wait=False,cancel_futures=True)
+    def close(self):
+        if self.future is not None:
+            self.future.add_done_callback(discard_future)
+            self.future = None
+        self.executor.shutdown(wait=False,cancel_futures=True)
 
 
 class LongMemoryPolicy:
