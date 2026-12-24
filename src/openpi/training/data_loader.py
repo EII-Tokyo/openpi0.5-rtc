@@ -1,3 +1,4 @@
+from openpi import hf_snapshot
 from collections.abc import Iterator, Sequence
 import logging
 import multiprocessing
@@ -352,7 +353,7 @@ class SchemaRemappingLeRobotDataset:
             kwargs["delta_timestamps"] = remapped_delta_timestamps
 
         # Create the underlying dataset
-        self._dataset = lerobot_dataset.LeRobotDataset(repo_id, **kwargs)
+        self._dataset = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDataset, repo_id, **kwargs)
         from openpi.recording_cuts import check_legacy_recordings
         check_legacy_recordings(self._dataset)
         self._subtasks = _load_subtask_mapping(self._dataset.meta.root)
@@ -450,7 +451,7 @@ def create_torch_dataset(
         return FakeDataset(model_config, num_samples=1024)
     if repo_ids is not None:
         # Get FPS from first dataset (assume all datasets in multi-dataset have same FPS)
-        first_dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_ids[0])
+        first_dataset_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_ids[0])
 
         # Create delta_timestamps for actions
         delta_timestamps = {
@@ -465,7 +466,7 @@ def create_torch_dataset(
         common_state_keys = set()
 
         for repo_id in repo_ids:
-            meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
+            meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_id)
             features = meta.features
 
             # Find image keys in this dataset
@@ -552,7 +553,7 @@ def create_torch_dataset(
         dataset._cumulative_len = np.cumsum([0] + dataset._len_by_dataset)
 
     elif repo_id is not None:
-        dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
+        dataset_meta = hf_snapshot.open_dataset(lerobot_dataset.LeRobotDatasetMetadata, repo_id)
         dataset = SchemaRemappingLeRobotDataset(
             data_config.repo_id,
             delta_timestamps={
