@@ -57,6 +57,11 @@ class Args:
 
 
 def main(args: Args) -> None:
+    # GoPro gate: both USB identities and HyperSmooth before real hardware.
+    import runpy as _camera_runpy
+    from pathlib import Path as _CameraPath
+    _verify_cameras = _camera_runpy.run_path(str(_CameraPath(__file__).resolve().with_name("eii_gopro_guard.py")))["require_off"]
+    _verify_cameras()
     action_label_by_prompt = {
         "normal": "normal",
         "good": "good action",
