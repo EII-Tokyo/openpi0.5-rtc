@@ -57,6 +57,11 @@ class Args:
 
 
 def main(args: Args) -> None:
+    # GoPro gate: both USB identities and HyperSmooth before real hardware.
+    import runpy as _camera_runpy
+    from pathlib import Path as _CameraPath
+    _verify_cameras = _camera_runpy.run_path(str(_CameraPath(__file__).resolve().with_name("eii_gopro_guard.py")))["require_off"]
+    _verify_cameras()
     from openpi.robot.aloha_real import h5df_saver
     from openpi.robot.aloha_real import real_env as _real_env
 
@@ -122,6 +127,7 @@ def main(args: Args) -> None:
     signal.signal(signal.SIGINT, _handle_exit_signal)
     signal.signal(signal.SIGTERM, _handle_exit_signal)
 
+    runtime._eii_verify_pair = _verify_cameras
     runtime.run()
 
 
