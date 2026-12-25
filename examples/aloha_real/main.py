@@ -55,6 +55,11 @@ class Args:
 
 
 def main(args: Args) -> None:
+    # GoPro gate: both USB identities and HyperSmooth before real hardware.
+    import runpy as _camera_runpy
+    from pathlib import Path as _CameraPath
+    _verify_cameras = _camera_runpy.run_path(str(_CameraPath(__file__).resolve().with_name("eii_gopro_guard.py")))["require_off"]
+    _verify_cameras()
     logging.info("Runtime startup config:\n%s", dataclasses.asdict(args))
     low_level_policy = _websocket_client_policy.WebsocketClientPolicy(
         host=args.low_level_host,
