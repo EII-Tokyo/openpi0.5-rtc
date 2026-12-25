@@ -578,6 +578,18 @@ class Runtime:
             sys.stdout.flush()
         
 
+    def _eii_camera_ready(self):
+        # Only the physical entrypoint binds USB. Offline policy evaluation stays hardware-free.
+        verify = getattr(self, "_eii_verify_pair", None)
+        if verify is None:
+            return True
+        try:
+            verify()
+        except Exception as exc:
+            logging.error("GoPro check blocked task activation: %s", exc)
+            return False
+        return True
+
     def _handle_task(self, task_data) -> None:
         """处理来自键盘或 Redis 的任务。"""
         task_data = self._normalize_task_data(task_data)
@@ -616,6 +628,8 @@ class Runtime:
             self._recording_hold.clear()
         
         if task_num in self._model_task_nums:
+            if self._is_waiting_for_task and not self._eii_camera_ready():
+                return
             task_data = dict(task_data)
             with self._task_lock:
                 self._pending_inference_settings = None
@@ -713,6 +727,9 @@ class Runtime:
         """Finish blocking work before atomically choosing the latest bottle selection."""
         if (getattr(self, "_task_cycle", None) is None or not self._is_waiting_for_task
                 or self._current_task is not None or self._pending_task is None or self._recording_hold.is_set()):
+            return
+        if not self._eii_camera_ready():
+            self._pending_task = None
             return
         auto_rollout.finish(self)
         self._policy.reset()
