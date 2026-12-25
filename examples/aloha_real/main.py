@@ -131,6 +131,11 @@ def _parse_reset_position(raw_value: str) -> list[float]:
 
 
 def main(args: Args) -> None:
+    # GoPro gate: both USB identities and HyperSmooth before real hardware.
+    import runpy as _camera_runpy
+    from pathlib import Path as _CameraPath
+    _verify_cameras = _camera_runpy.run_path(str(_CameraPath(__file__).resolve().with_name("eii_gopro_guard.py")))["require_off"]
+    _verify_cameras()
     _load_repo_env(_repo_root() / ".env")
     reset_position = _parse_reset_position(args.reset_position)
     initial_runtime_config = _fetch_runtime_config(args.runtime_config_url)
