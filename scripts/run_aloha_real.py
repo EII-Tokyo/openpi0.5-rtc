@@ -57,6 +57,11 @@ class Args:
 
 
 def main(args: Args) -> None:
+    # GoPro gate: both USB identities and HyperSmooth before real hardware.
+    import runpy as _camera_runpy
+    from pathlib import Path as _CameraPath
+    _verify_cameras = _camera_runpy.run_path(str(_CameraPath(__file__).resolve().with_name("eii_gopro_guard.py")))["require_off"]
+    _verify_cameras()
     started_at = runtime_launch_parameters.utc_now()
     snapshot_file = os.environ.get("OPENPI_RUNTIME_PARAMETERS_FILE")
     snapshot_path = Path(snapshot_file) if snapshot_file else None
@@ -128,6 +133,7 @@ def main(args: Args) -> None:
 
     runtime_launch_parameters.publish_snapshot(snapshot_path, args, started_at, server_metadata, video_input)
     try:
+        runtime._eii_verify_pair = _verify_cameras
         runtime.run()
     finally:
         runtime_launch_parameters.clear_snapshot(snapshot_path)
