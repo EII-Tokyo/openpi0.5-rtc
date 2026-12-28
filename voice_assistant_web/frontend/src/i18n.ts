@@ -42,7 +42,7 @@ export const translations = {
       '1': 'Unscrew Cap',
       '2': 'Rinse Bottle',
       '3': 'Manual takeover',
-      '4': 'Home + Save',
+      '4': 'Home',
       '5': 'Sleep + Quit',
       '6': 'Human teleoperation',
     },
@@ -50,11 +50,14 @@ export const translations = {
       '1': 'Twist off the bottle cap.',
       '2': 'Rinse bottle.',
       '3': 'Stop automation. A leader arm is required for manual takeover.',
-      '4': 'Return home and save HDF5.',
-      '5': 'Move to sleep, save HDF5, and exit.',
+      '4': 'Return to the start pose. Any active automatic recording will finish.',
+      '5': 'Move to the sleep pose and exit the runtime.',
       '6': 'Control the follower arms with the leader arms in demo mode. HDF5 recording is off.',
     },
-    unscrewUnavailable: 'Requires an unscrew policy',
+    insertUnavailable: 'Requires insert model',
+    unscrewUnavailable: 'Requires unscrew model',
+    modelPending: 'Awaiting model',
+    selectBottle: 'Select a bottle (A / B / C)',
     teleoperationRequiresLeader: 'Requires leader arms',
     high: 'High',
     cameraFocus: 'High',
@@ -110,19 +113,22 @@ export const translations = {
       '1': 'キャップを外す',
       '2': 'ボトルをすすぐ',
       '3': '手動操作に切り替え',
-      '4': 'ホーム復帰・保存',
-      '5': '退避・保存して終了',
+      '4': 'ホーム復帰',
+      '5': '退避して終了',
       '6': '遠隔操作',
     },
     taskDescriptions: {
       '1': 'ボトルのキャップを外します。',
       '2': 'ボトルをすすぎます。',
       '3': '自動実行を停止します。手動操作への切り替えにはリーダーアームが必要です。',
-      '4': 'ホーム位置に戻り、記録を HDF5 形式で保存します。',
-      '5': '退避姿勢に移動し、記録を HDF5 形式で保存してランタイムを終了します。',
+      '4': '初期位置に戻ります。自動録画中の場合は録画を終了します。',
+      '5': '退避姿勢に移動し、ランタイムを終了します。',
       '6': 'リーダーアームでフォロワーアームを操作するデモモードです。HDF5の保存は無効です。',
     },
-    unscrewUnavailable: 'キャップを外すモデルが必要です',
+    insertUnavailable: '挿入モデルが必要です',
+    unscrewUnavailable: '開栓モデルが必要です',
+    modelPending: 'モデル接続待ち',
+    selectBottle: 'ボトルを選択（A / B / C）',
     teleoperationRequiresLeader: 'リーダーアームが必要です',
     high: '上部カメラ',
     cameraFocus: '上部を拡大',
@@ -152,7 +158,9 @@ const japaneseRuntimeModes: Record<string, string> = {
   leader_follower: '遠隔操作中',
   home_settling: 'ホーム位置に復帰中',
   paused: '一時停止中',
-  sleep: '退避中',
+  sleep: '休止中',
+  going_to_sleep: '退避中',
+  returning_home: 'ホームに復帰中',
 }
 
 const japaneseJoints: Record<string, string> = {
@@ -163,6 +171,11 @@ const japaneseJoints: Record<string, string> = {
   wrist_angle: '手首の曲げ',
   wrist_rotate: '手首の回転',
   gripper: 'グリッパー',
+}
+
+export function canDispatchTask(mode: string, task: string) {
+  if (mode === 'sleep') return task === '4'
+  return mode !== 'going_to_sleep' && mode !== 'returning_home'
 }
 
 export function runtimeModeLabel(mode: string, language: string) {

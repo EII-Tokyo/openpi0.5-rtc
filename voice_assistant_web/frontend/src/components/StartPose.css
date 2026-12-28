@@ -1,0 +1,11 @@
+.app-shell .twist-pose { margin: 0 0 8px; }
+.twist-pose-row { display:flex; gap:6px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.twist-pose-row strong { font-size:13px; font-weight:600; }
+.twist-pose-row [role=group] { display:flex; padding:3px; border-radius:9px; background:var(--pilot-selected,#eff1f4); }
+.app-shell .twist-pose-row button { font:inherit; font-weight:550; font-size:12px; min-height:30px; border:0; border-radius:6px; background:transparent; color:inherit; padding:4px 12px; box-shadow:none; cursor:pointer; }
+.app-shell .twist-pose-row button[aria-pressed=true] { background:#18191d; color:#fff; }
+.app-shell .twist-pose-row button:focus-visible { outline:2px solid #387bc7; outline-offset:2px; }
+.app-shell .twist-pose-row button:disabled { opacity:.65; cursor:default; }
+.twist-pose small { display:block; color:var(--pilot-muted); font-size:12px; margin-top:3px; }
+.twist-pose small.pose-error { color:var(--pilot-danger); }
+@media (pointer:coarse) { .app-shell .twist-pose-row button { min-height:38px; } }

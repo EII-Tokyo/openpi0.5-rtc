@@ -49,8 +49,8 @@ function Interval({ label, unit, min, max, step, value, disabled, save, ja }: {
   </form>
 }
 
-export function PilotSettings({ language, cameraView, changeView, close }: {
-  language: AppLanguage, cameraView: View, changeView: (v: View) => void, close: () => void
+export function PilotSettings({ language, cameraView, changeView, savedLayout, close }: {
+  language: AppLanguage, cameraView: View, changeView: (v: View) => void, savedLayout: () => void, close: () => void
 }) {
   const ja = language === 'ja'
   const t = translations[language]
@@ -100,6 +100,7 @@ export function PilotSettings({ language, cameraView, changeView, close }: {
       const next: Settings = await response.json()
       setSettings(next)
       changeView(next.layout)
+      if (patch.layout) savedLayout()
       setNotice(ja ? '保存しました' : 'Saved')
       return true
     } catch {
@@ -122,8 +123,8 @@ export function PilotSettings({ language, cameraView, changeView, close }: {
       <button type="button" className="conditioning-close" aria-label={ja ? '設定を閉じる' : 'Close settings'} onClick={close} />
     </header>
     <div className="pilot-settings-content">
-      <p className="pilot-global">{ja ? '103 に保存し、モデル切替後も使用します。' : 'Saved on 103 and shared across models and browsers.'}</p>
-      {!settings && <p>{error || (ja ? '読み込み中…' : 'Loading…')}</p>}
+      <p className="pilot-global">{ja ? 'この設定は全ブラウザーで共有します。ライブ画面での表示切替はこのタブのみです。' : 'Station defaults apply across browsers. Live view changes stay in this tab.'}</p>
+      {!settings && !error && <p>{ (ja ? '読み込み中…' : 'Loading…')}</p>}
       {settings && <>
         <section>
           <h3>Sol</h3>

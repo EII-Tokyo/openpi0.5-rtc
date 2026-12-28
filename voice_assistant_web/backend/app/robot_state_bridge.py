@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 
 from .config import settings
-from .redis_commands import create_redis_client
+from .redis_commands import create_redis_client, runtime_capabilities
 
 
 class RobotStateBridge:
@@ -114,15 +114,35 @@ class RobotStateBridge:
             redis_client = create_redis_client()
             pubsub = redis_client.pubsub()
             pubsub.subscribe(settings.runtime_state_channel)
+            next_check = 0.0
+            capabilities = {}
             while self._running:
                 message = pubsub.get_message(timeout=1.0)
                 if not message or message["type"] != "message":
                     continue
                 payload = json.loads(message["data"])
+                if time.monotonic() >= next_check:
+                    next_check = time.monotonic() + 1.0
+                    try:
+                        reported = runtime_capabilities(redis_client)
+                        capabilities = reported if isinstance(reported, dict) else {}
+                    except Exception:
+                        capabilities = {}
+                        logging.warning("Could not read task capabilities", exc_info=True)
+                follower = capabilities.get("follower_only")
+                task_ids = capabilities.get("task_ids")
+                if not isinstance(task_ids, list) or capabilities.get("mode") != payload.get("task_mode"):
+                    task_ids = []
+                    follower = None
                 with self._lock:
+                    self._state["runtime_received_at"] = time.monotonic()
                     self._state.update(
                         {
                             "timestamp": payload.get("timestamp", time.time()),
+                            "sleep_keeps_runtime": payload.get("sleep_keeps_runtime") is True,
+                            "follower_only": follower if isinstance(follower, bool) else None,
+                            "teleop_available": "6" in task_ids and not follower,
+                            "rinse_available": payload.get("task_mode") == "legacy" and "2" in task_ids,
                             "mode": payload.get("mode", self._state.get("mode", "waiting")),
                             "current_task": payload.get("current_task"),
                             "pending_task": payload.get("pending_task"),
@@ -147,7 +167,16 @@ class RobotStateBridge:
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
+            # ROS joint feedback can still refresh timestamp after the controller stops.
+            received = self._state.get("runtime_received_at")
+            fresh = received is not None and time.monotonic() - received < 3
             return {
+                "controller_status": "live" if fresh else ("offline" if received is None else "stale"),
+                "follower_only": self._state.get("follower_only") if fresh else None,
+                "teleop_available": bool(fresh and self._state.get("teleop_available")),
+                "rinse_available": bool(fresh and self._state.get("rinse_available")),
+                "sleep_keeps_runtime": self._state.get("sleep_keeps_runtime", False),
+                "task_mode": self._state.get("task_mode", "legacy"),
                 "timestamp": self._state.get("timestamp"),
                 "mode": self._state.get("mode", "waiting"),
                 "current_task": self._state.get("current_task"),

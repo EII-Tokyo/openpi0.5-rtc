@@ -31,9 +31,10 @@ async function readCheckpoint() {
   subscribers.forEach(subscriber => subscriber(next))
 }
 
-export function ActiveCheckpoint({ language }: { language?: string }) {
+export function useActiveCheckpoint() {
   const [active, setActive] = useState(checkpoint)
   useEffect(() => {
+    setActive(checkpoint)
     subscribers.add(setActive)
     if (interval === undefined) {
       void readCheckpoint()
@@ -48,14 +49,19 @@ export function ActiveCheckpoint({ language }: { language?: string }) {
     }
   }, [])
 
+  return active
+}
+
+export function ActiveCheckpoint({ language }: { language?: string }) {
+  const active = useActiveCheckpoint()
   const label = language === 'ja' ? '使用中のチェックポイント'
     : language === 'zh' ? '当前 Checkpoint' : 'Active checkpoint'
   const unavailable = language === 'ja' ? '未接続' : language === 'zh' ? '未连接' : 'Unavailable'
-  return <div data-active-checkpoint aria-label={label} title={active?.path} style={{
-    display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0.25rem 0.5rem',
-    margin: '0.25rem 0', overflowWrap: 'anywhere', fontSize: '0.85em',
-  }}>
+  return <div data-active-checkpoint aria-label={label} title={active?.path}>
     <span>{label}</span>
-    <strong>{active ? `${active.run || active.model || active.path} / ${active.step}` : unavailable}</strong>
+    {active ? <>
+      <strong>{language === 'ja' ? `${active.step} ステップ` : `Step ${active.step}`}</strong>
+      <code>{active.run || active.model || active.path}</code>
+    </> : <strong>{unavailable}</strong>}
   </div>
 }

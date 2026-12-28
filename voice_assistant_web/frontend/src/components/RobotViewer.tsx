@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { PilotIcon } from './PilotIcon'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
@@ -8,7 +9,7 @@ import URDFLoader from '../lib/loaders/URDFLoader.js'
 const JOINT_NAMES = ['waist', 'shoulder', 'elbow', 'forearm_roll', 'wrist_angle', 'wrist_rotate', 'left_finger']
 const DEFAULT_LEFT = [0.0, -0.96, 1.16, 1.57, 0.0, -1.57, 0.02239]
 const DEFAULT_RIGHT = [0.0, -0.96, 1.16, 0.0, 0.0, 0.0, 0.02239]
-const URDF_URL = 'https://d38qvlnbgujqqd.cloudfront.net/static/urdf/aloha_vx300s.urdf'
+const URDF_URL = '/robot/aloha_vx300s.urdf'
 
 type Props = {
   latestAction: number[] | null
@@ -22,6 +23,8 @@ export function RobotViewer({
   language,
 }: Props) {
   const t = translations[language]
+  const reset = useRef<() => void>()
+  const [unavailable, setUnavailable] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const leftRobotRef = useRef<any>(null)
   const rightRobotRef = useRef<any>(null)
@@ -45,7 +48,10 @@ export function RobotViewer({
     const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.01, 100)
     camera.position.set(0, 1.02, 1.75)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    let renderer: THREE.WebGLRenderer
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) }
+    catch { setUnavailable(true); return }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.setSize(container.clientWidth, container.clientHeight)
     container.appendChild(renderer.domElement)
 
@@ -55,6 +61,8 @@ export function RobotViewer({
     controls.enableDamping = true
     controls.minDistance = 0.8
     controls.maxDistance = 3.5
+    controls.saveState()
+    reset.current = () => controls.reset()
 
     const loader = new URDFLoader()
     loader.loadMeshCb = (path: string, manager: any, done: (mesh: any) => void) => {
@@ -108,7 +116,7 @@ export function RobotViewer({
       apply(rightRobotRef.current, rightValues)
     }
 
-    mount().catch(console.error)
+    mount().catch(() => setUnavailable(true))
 
     let frame = 0
     const render = () => {
@@ -165,9 +173,13 @@ export function RobotViewer({
   return (
     <section className="panel robot-panel">
       <div className="panel-header">
-        <h2>{t.robotTitle}</h2>
+        <h2><PilotIcon name="cube"/>{t.robotTitle}</h2>
+        <button type="button" className="station-icon" title={language === 'ja' ? '視点をリセット' : 'Reset 3D view'}
+          disabled={unavailable} onClick={() => reset.current?.()}><PilotIcon name="refresh"/></button>
       </div>
-      <div ref={containerRef} className="robot-canvas" />
+      <div ref={containerRef} className="robot-canvas">
+        {unavailable && <span role="status">{language === 'ja' ? '3D 表示を利用できません' : '3D view unavailable'}</span>}
+      </div>
     </section>
   )
 }

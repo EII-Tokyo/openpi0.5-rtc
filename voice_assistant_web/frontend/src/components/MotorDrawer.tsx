@@ -182,10 +182,10 @@ export function MotorDrawer({ open, onClose, jointEffort, jointTemperature, lang
   return (
     <>
       {open && <button className="drawer-backdrop" type="button" aria-label={ja ? 'モーター情報を閉じる' : 'Close motor drawer'} onClick={onClose} />}
-      <aside className={open ? 'motor-drawer open' : 'motor-drawer'} aria-hidden={!open}>
+      <aside className={open ? 'motor-drawer open' : 'motor-drawer'} aria-hidden={!open} role="dialog" aria-modal="true" aria-labelledby="MotorDrawer-title">
         <div className="motor-drawer-header">
           <div>
-            <h2>{ja ? 'フォロワーアームのモーター' : 'Follower Motors'}</h2>
+            <h2 id="MotorDrawer-title">{ja ? 'フォロワーアームのモーター' : 'Follower Motors'}</h2>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>
             {ja ? '閉じる' : 'Close'}
