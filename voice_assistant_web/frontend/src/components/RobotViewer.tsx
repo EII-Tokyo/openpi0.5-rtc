@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { PilotIcon } from './PilotIcon'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
@@ -8,7 +9,7 @@ import URDFLoader from '../lib/loaders/URDFLoader.js'
 const JOINT_NAMES = ['waist', 'shoulder', 'elbow', 'forearm_roll', 'wrist_angle', 'wrist_rotate', 'left_finger']
 const DEFAULT_LEFT = [0.0, -0.96, 1.16, 1.57, 0.0, -1.57, 0.02239]
 const DEFAULT_RIGHT = [0.0, -0.96, 1.16, 0.0, 0.0, 0.0, 0.02239]
-const URDF_URL = 'https://d38qvlnbgujqqd.cloudfront.net/static/urdf/aloha_vx300s.urdf'
+const URDF_URL = '/robot/aloha_vx300s.urdf'
 
 type Props = {
   latestAction: number[] | null
@@ -22,6 +23,8 @@ export function RobotViewer({
   language,
 }: Props) {
   const t = translations[language]
+  const reset = useRef<() => void>()
+  const [unavailable, setUnavailable] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const leftRobotRef = useRef<any>(null)
   const rightRobotRef = useRef<any>(null)
@@ -31,12 +34,24 @@ export function RobotViewer({
 
     const container = containerRef.current
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0xf6f1e8)
+    const floor = new THREE.GridHelper(2.5, 24, 0xb4c6dd, 0xdce6f4)
+    const armMaterial = new THREE.MeshStandardMaterial({ color: 0x474d57, roughness: 0.82, metalness: 0.04 })
+    const paintArms = (root: THREE.Object3D) => {
+      root.traverse(object => {
+        if (object instanceof THREE.Mesh) object.material = armMaterial
+      })
+    }
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65)
+    keyLight.position.set(-2, 3, 2)
+    scene.add(floor, keyLight, new THREE.HemisphereLight(0xffffff, 0xbac6d6, 1.35))
 
     const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.01, 100)
     camera.position.set(0, 1.02, 1.75)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    let renderer: THREE.WebGLRenderer
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) }
+    catch { setUnavailable(true); return }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.setSize(container.clientWidth, container.clientHeight)
     container.appendChild(renderer.domElement)
 
@@ -46,27 +61,26 @@ export function RobotViewer({
     controls.enableDamping = true
     controls.minDistance = 0.8
     controls.maxDistance = 3.5
-
-    scene.add(new THREE.AmbientLight(0xffffff, 1.6))
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8)
-    keyLight.position.set(2, 3, 2)
-    scene.add(keyLight)
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.8)
-    fillLight.position.set(-2, 1, -1)
-    scene.add(fillLight)
-    scene.add(new THREE.GridHelper(2.5, 18, 0x8d7b68, 0xd8c9b5))
+    controls.saveState()
+    reset.current = () => controls.reset()
 
     const loader = new URDFLoader()
     loader.loadMeshCb = (path: string, manager: any, done: (mesh: any) => void) => {
       const stl = new STLLoader(manager)
+      const attach = (geometry: THREE.BufferGeometry) => {
+        const mesh = new THREE.Mesh(geometry, armMaterial)
+        done(mesh)
+        // The URDF callback assigns the original material before returning.
+        mesh.material = armMaterial
+      }
       stl.load(
         path.trim(),
         (geometry) => {
           geometry.computeVertexNormals()
-          done(new THREE.Mesh(geometry, new THREE.MeshNormalMaterial()))
+          attach(geometry)
         },
         undefined,
-        () => done(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshNormalMaterial())),
+        () => attach(new THREE.BoxGeometry(0.04, 0.04, 0.04)),
       )
     }
 
@@ -81,6 +95,8 @@ export function RobotViewer({
       rightRobot.rotation.x = Math.PI / 2
       scene.add(leftRobot)
       scene.add(rightRobot)
+      paintArms(leftRobot)
+      paintArms(rightRobot)
       leftRobotRef.current = leftRobot
       rightRobotRef.current = rightRobot
       applyArm(DEFAULT_LEFT, DEFAULT_RIGHT)
@@ -100,7 +116,7 @@ export function RobotViewer({
       apply(rightRobotRef.current, rightValues)
     }
 
-    mount().catch(console.error)
+    mount().catch(() => setUnavailable(true))
 
     let frame = 0
     const render = () => {
@@ -126,6 +142,9 @@ export function RobotViewer({
 
     return () => {
       cancelAnimationFrame(frame)
+      floor.dispose()
+
+      armMaterial.dispose()
       resizeObserver.disconnect()
       window.removeEventListener('resize', onResize)
       controls.dispose()
@@ -154,9 +173,13 @@ export function RobotViewer({
   return (
     <section className="panel robot-panel">
       <div className="panel-header">
-        <h2>{t.robotTitle}</h2>
+        <h2><PilotIcon name="cube"/>{t.robotTitle}</h2>
+        <button type="button" className="station-icon" title={language === 'ja' ? '視点をリセット' : 'Reset 3D view'}
+          disabled={unavailable} onClick={() => reset.current?.()}><PilotIcon name="refresh"/></button>
       </div>
-      <div ref={containerRef} className="robot-canvas" />
+      <div ref={containerRef} className="robot-canvas">
+        {unavailable && <span role="status">{language === 'ja' ? '3D 表示を利用できません' : '3D view unavailable'}</span>}
+      </div>
     </section>
   )
 }

@@ -33,6 +33,11 @@ class RecordingCommand(BaseModel):
 
 
 class RuntimeStatePayload(BaseModel):
+    controller_status: Literal["live", "offline", "stale"] = "offline"
+    follower_only: bool | None = None
+    teleop_available: bool = False
+    rinse_available: bool = False
+    sleep_keeps_runtime: bool = False
     pending_task: dict[str, Any] | None = None
     task_mode: str = "legacy"
     home_settling: bool = False
