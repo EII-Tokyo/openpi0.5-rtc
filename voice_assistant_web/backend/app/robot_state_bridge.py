@@ -86,9 +86,13 @@ class RobotStateBridge:
                     continue
                 payload = json.loads(message["data"])
                 with self._lock:
+                    self._state["runtime_received_at"] = time.monotonic()
                     self._state.update(
                         {
                             "timestamp": payload.get("timestamp", time.time()),
+                            "sleep_keeps_runtime": payload.get("sleep_keeps_runtime") is True,
+                            "inference_prompt": payload.get("inference_prompt"),
+                            "task_mode": payload.get("task_mode", "legacy"),
                             "mode": payload.get("mode", self._state.get("mode", "waiting")),
                             "current_task": payload.get("current_task"),
                             "latest_action": payload.get("latest_action", self._state.get("latest_action", [])),
@@ -100,7 +104,17 @@ class RobotStateBridge:
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
+            # ROS joint feedback can still refresh timestamp after the controller stops.
+            received = self._state.get("runtime_received_at")
+            fresh = received is not None and time.monotonic() - received < 3
             return {
+                "controller_status": "live" if fresh else ("offline" if received is None else "stale"),
+                "follower_only": self._state.get("follower_only") if fresh else None,
+                "teleop_available": bool(fresh and self._state.get("teleop_available")),
+                "rinse_available": bool(fresh and self._state.get("rinse_available")),
+                "sleep_keeps_runtime": self._state.get("sleep_keeps_runtime", False),
+                "task_mode": self._state.get("task_mode", "legacy"),
+                "inference_prompt": self._state.get("inference_prompt"),
                 "timestamp": self._state.get("timestamp"),
                 "mode": self._state.get("mode", "waiting"),
                 "current_task": self._state.get("current_task"),

@@ -17,6 +17,7 @@ type Catalog = Status & { options: Option[] }
 
 export function MistakeConditioning({ open, language }: { open: boolean; language: AppLanguage }) {
   const t = (en: string, ja: string) => language === 'ja' ? ja : en
+  const [retry,setRetry]=useState(0)
   const [options, setOptions] = useState<Option[]>([])
   const [status, setStatus] = useState<Status | null>(null)
   const [search, setSearch] = useState('')
@@ -41,7 +42,7 @@ export function MistakeConditioning({ open, language }: { open: boolean; languag
       if (!controller.signal.aborted) setError('load')
     })
     return () => controller.abort()
-  }, [open])
+  }, [open,retry])
 
   useEffect(() => {
     if (!open || !options.length || busy) return
@@ -88,12 +89,13 @@ export function MistakeConditioning({ open, language }: { open: boolean; languag
   const visible = options.filter(option => option === selected
     || `${option.mistake} ${option.shortcut ?? ''}`.toLowerCase().includes(query))
   if (!open) return null
-  if (!selected) return error ? <p role="alert">{errorText}</p> : null
+  if (error==='load') return <div className="im-state" role="alert">{errorText}<button className="im-link" type="button" onClick={()=>setRetry(n=>n+1)}>{t('Retry','再接続')}</button></div>
+  if (!selected) return null
 
   return (
     <fieldset className="conditioning-fieldset mistake-conditioning" disabled={busy}>
       <legend>{t('Mistake · 58-repo', '失敗動作（Mistake） · 58-repo')}</legend>
-      <p className="conditioning-status">{t('Sol selects the current task.', '実行するタスクは Sol が選択します。')}</p>
+      <p className="im-instant">{t('Each selection saves immediately, independently of Apply.','選択するたびに「適用」とは別に自動保存されます。')}</p>
       <div className="mistake-shortcuts">
         {options.filter(option => option.shortcut).map(option => (
           <button key={option.id} className="ghost-button" type="button"

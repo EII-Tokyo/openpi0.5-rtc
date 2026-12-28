@@ -99,7 +99,7 @@
   .app-shell :is(.inference-settings-drawer,.motor-drawer,.reads-sheet) {background:white;color:var(--ink);border-color:var(--edge)}
   .app-shell :is(.runtime-parameters-meta,.runtime-parameters-section dt,.conditioning-description,.conditioning-active,.conditioning-status,.conditioning-prompt-version,.motor-legend,.reads-sheet small) {color:var(--muted)}
   .app-shell :is(.runtime-parameters-section dl > div,.reads-sheet td,.reads-sheet th,.sol-request-latencies td,.sol-request-latencies th,.motor-robot-section) {border-color:var(--edge)}
-  .app-shell :is(.conditioning-close,.reads-head button,.reads-pair section,.high-level-fields > div,.conditioning-prompt-text,.high-level-low-prompt pre,.motor-chart-card,.conditioning-fieldset,.conditioning-option,.conditioning-score,.recording-note textarea) {background:var(--soft);color:var(--ink);border-color:var(--edge)}
+  .app-shell :is(.conditioning-close,.reads-head button,.reads-pair section,.high-level-fields > div,.conditioning-prompt-text,.high-level-low-prompt pre,.motor-chart-card,.conditioning-fieldset,.conditioning-option,.conditioning-score) {background:var(--soft);color:var(--ink);border-color:var(--edge)}
   .app-shell .runtime-parameters-section h3,.app-shell .conditioning-eyebrow {color:var(--ink)}
   .app-shell .conditioning-score[aria-pressed=true],.app-shell .conditioning-option:has(:checked) {background:#eee;border-color:black}
   .app-shell .exposure-error,.voice-error {color:#b52622}

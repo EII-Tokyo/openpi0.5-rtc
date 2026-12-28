@@ -1,3 +1,4 @@
+import { PilotIcon } from './PilotIcon'
 import { useEffect, useRef, useState } from 'react'
 import { apiBase, wsBase } from '../services/api'
 import { AppLanguage, translations } from '../i18n'
@@ -10,11 +11,11 @@ const CAMERAS = [
 ] as const
 
 type Props = {
-  cameraStatus: Record<string, boolean>
-  cameraTimestamps: Record<string, number | null>
+  changeLayout: (v: 'quad' | 'focus' | null) => void
+  localOverride: boolean
+  layoutOnline: boolean
   cameraFrames: Record<string, string>
   language: AppLanguage
-  currentTask: string | null
   cameraView: 'focus' | 'quad'
 }
 
@@ -25,7 +26,7 @@ const quantile = (values: number[], q: number) => values.length ? [...values].so
 export function CameraGrid({
   language,
   cameraView,
-  cameraFrames,
+  cameraFrames, changeLayout, localOverride, layoutOnline,
 }: Props) {
   const t = translations[language]
   const canvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({})
@@ -35,7 +36,7 @@ export function CameraGrid({
   const modelViewRef = useRef(true) // Preview toggle must never reopen the camera stream.
   const highLabels = language === 'ja' ? ['モデル', '全景'] : ['Model', 'Full']
 
-  const secondaryCameras = CAMERAS.filter((camera) => camera.key !== primaryCamera)
+
 
   const [stats, setStats] = useState<Record<string, FrameStats>>({})
   const [previewStatus, setPreviewStatus] = useState<'connecting' | 'reconnecting' | 'error' | null>('connecting')
@@ -189,58 +190,56 @@ export function CameraGrid({
     canvasRefs.current[name] = element
   }
 
-  const renderOverlay = (label: string, high = false) => (
-    <>
-      <span className="camera-name-label">{label}</span>
-      {high && isGoPro && !showingJpeg && (
-        <div role="group" aria-label="GoPro" style={{display:'flex', marginLeft:4, padding:2, borderRadius:20, background:'#fffffff2', pointerEvents:'auto'}}>
-          {highLabels.map((text,i) => {
-            const selected = modelView === (i === 0)
-            return <button type="button" key={i} aria-pressed={selected}
-              title={i === 0 ? 'GoPro · 1080 × 1080 · x = 412' : 'GoPro · 1920 × 1080'}
-              style={{cursor:'pointer', padding:'2px 7px', border:'none', borderRadius:18, minHeight:20,
-                background:selected?'#17232d':'transparent', color:selected?'white':'#303d46', font:'600 11px system-ui'}}
-              onClick={() => {modelViewRef.current = i === 0; setModelView(i === 0)}}>
-              {text}
-            </button>
-          })}
+  const ja = language === 'ja'
+  const [enlarged, zoom] = useState<string | null>(null)
+  const live = (name: string) => showingJpeg ? !!cameraFrames?.[name] : !previewStatus && (stats[name]?.fps ?? 0) > 0
+  const connected = CAMERAS.filter(camera => live(camera.key)).length
+  const renderCamera = (camera: typeof CAMERAS[number]) => {
+    const name = camera.key
+    const label = t[camera.labelKey]
+    const selected = enlarged === name
+    const high = name === primaryCamera
+    const sample = stats[name]
+    return <article key={name} className="feed" hidden={!!enlarged && !selected} data-live={live(name)}>
+      <div className="feed-bar">
+        <span className="feed-name">{label}</span>
+        {high && isGoPro && !showingJpeg && <div className="feed-toggle" role="group" aria-label="GoPro">
+          {highLabels.map((text,i) => <button type="button" key={i} aria-pressed={modelView === (i === 0)}
+            title={i === 0 ? 'GoPro · 1080 × 1080 · x = 412' : 'GoPro · 1920 × 1080'}
+            onClick={() => { modelViewRef.current = i === 0; setModelView(i === 0) }}>{text}</button>)}
+        </div>}
+        <small title={sample?.p50 != null && !showingJpeg ? `P50 ${Math.round(sample.p50)} ms · P95 ${Math.round(sample.p95 ?? 0)} ms` : undefined}>
+          {!live(name) ? (ja ? '受信待ち' : 'Waiting') : showingJpeg ? 'JPEG' : `${sample.fps.toFixed(1)} fps`}
+        </small>
+        <button type="button" className="station-icon" aria-pressed={selected}
+          title={(selected ? (ja ? '縮小' : 'Restore') : (ja ? '拡大' : 'Expand')) + ' · ' + label}
+          onClick={() => zoom(selected ? null : name)}><PilotIcon name={selected ? 'close' : 'expand'}/></button>
+      </div>
+      <div className="feed-image">
+        <canvas ref={bindCanvas(name)} className="camera-feed-canvas" aria-label={label}
+          data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={sample?.fps}
+          data-preview-p50-ms={sample?.p50} data-preview-p95-ms={sample?.p95} data-preview-decode-ms={sample?.decodeMs}/>
+        {!live(name) && <span><PilotIcon name="camera"/>{ja ? 'ライブ映像なし' : 'No live feed'}</span>}
+      </div>
+    </article>
+  }
+  return <section className="feeds" aria-label={ja ? 'カメラ' : 'Cameras'}>
+    <div className="feed-heading">
+      <h2>{ja ? 'カメラ' : 'Cameras'}</h2>
+      <span className="feed-count" data-ready={connected === CAMERAS.length}>{connected}/{CAMERAS.length}</span>
+      {previewStatus && !showingJpeg && <small role="status" title={previewDetail}>{previewText[previewStatus]}</small>}
+      <div className="feed-layout">
+        {localOverride && layoutOnline && <button type="button" className="station-icon" title={ja ? '共通設定に戻す' : 'Use station layout'}
+          onClick={() => { zoom(null); changeLayout(null) }}><PilotIcon name="refresh"/></button>}
+        <div className="feed-toggle" role="group" aria-label={ja ? 'このタブの表示' : 'Layout in this tab'}>
+          {(['quad','focus'] as const).map(view => <button type="button" key={view} aria-pressed={!enlarged && cameraView === view}
+            onClick={() => { zoom(null); changeLayout(view) }}>
+            <PilotIcon name={view}/>{view === 'quad' ? t.cameraQuad : t.cameraFocus}</button>)}
         </div>
-      )}
-    </>
-  )
-
-  return (
-    <section className={`stage-panel ${cameraView === 'quad' ? 'quad-mode' : 'focus-mode'}`}>
-      <article className="hero-camera">
-        {previewStatus && !showingJpeg && <small className="camera-preview-status" role="status" title={previewDetail || undefined}>{previewText[previewStatus]}</small>}
-
-        {cameraView === 'focus' ? (
-          <div className="camera-stage-frame">
-            <canvas ref={bindCanvas(primaryCamera)} className="camera-feed-canvas" aria-label={t.high} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[primaryCamera]?.fps} data-preview-p50-ms={stats[primaryCamera]?.p50} data-preview-p95-ms={stats[primaryCamera]?.p95} data-preview-decode-ms={stats[primaryCamera]?.decodeMs} />
-            <div className="camera-frame-top">{renderOverlay(t.high, true)}</div>
-          </div>
-        ) : (
-          <div className="camera-grid">
-            {CAMERAS.map((camera) => (
-              <article key={camera.key} className="mini-camera-card quad-camera-card">
-                <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
-                <div className="camera-frame-top">{renderOverlay(t[camera.labelKey], camera.key === primaryCamera)}</div>
-              </article>
-            ))}
-          </div>
-        )}
-      </article>
-
-      {cameraView === 'focus' ? (
-        <div className="camera-strip">
-          {secondaryCameras.map((camera) => (
-            <article key={camera.key} className="mini-camera-card">
-              <canvas ref={bindCanvas(camera.key)} className="camera-feed-canvas" aria-label={t[camera.labelKey]} data-preview-codec={showingJpeg ? 'jpeg' : 'png'} data-preview-fps={stats[camera.key]?.fps} data-preview-p50-ms={stats[camera.key]?.p50} data-preview-p95-ms={stats[camera.key]?.p95} data-preview-decode-ms={stats[camera.key]?.decodeMs} />
-              <div className="camera-frame-top">{renderOverlay(t[camera.labelKey])}</div>
-            </article>
-          ))}
-        </div>
-      ) : null}
-    </section>
-  )
+      </div>
+    </div>
+    <div className="feed-matrix" data-layout={enlarged ? 'one' : cameraView}>
+      {CAMERAS.map(renderCamera)}
+    </div>
+  </section>
 }

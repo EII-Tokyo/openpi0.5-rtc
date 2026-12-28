@@ -10,7 +10,7 @@ export type ValuePoint = {
 
 export const WINDOW_SECONDS = 180
 
-const plot = { left: 54, right: 557, top: 16, bottom: 235 }
+const plot = { left: 82, right: 557, top: 16, bottom: 235 }
 const width = 630
 const height = 284
 
@@ -100,7 +100,7 @@ export function LiveValueChart({
         <line x1={x(time)} x2={x(time)} y1={plot.top} y2={plot.bottom} />
         <text x={x(time)} y={plot.bottom + 19} textAnchor="middle">{time}</text>
       </g>)}
-      <text x="14" y={height / 2 - 18} textAnchor="middle" transform={`rotate(-90 14 ${height / 2 - 18})`}>{valueLabel}</text>
+      <text className="im-chart-y" x="14" y={height / 2 - 18} textAnchor="middle" transform={`rotate(-90 14 ${height / 2 - 18})`}>{valueLabel}</text>
       <text x={(plot.left + plot.right) / 2} y={height - 8} textAnchor="middle">{timeLabel}</text>
       {points.length === 0 && <text className="value-chart-empty" x={(plot.left + plot.right) / 2}
         y={(plot.top + plot.bottom) / 2} textAnchor="middle">{emptyLabel}</text>}

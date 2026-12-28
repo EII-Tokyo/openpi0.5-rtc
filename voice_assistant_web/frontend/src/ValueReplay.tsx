@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PilotIcon } from './components/PilotIcon'
 import { LiveValueChart, type ValuePoint } from './LiveValueChart'
 
 type Session = { session: string; first_id: number; last_id: number; started_unix: number; ended_unix: number; count: number }
@@ -29,6 +30,8 @@ function wallTime(unix: number) {
 
 export function ValueReplay({ open, language }: { open: boolean; language: string }) {
   const t = language === 'zh' ? words.zh : language === 'ja' ? words.ja : words.en
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading')
+  const [retry, setRetry] = useState(0)
   const [sessions, setSessions] = useState<Session[]>([])
   const [chosen, setChosen] = useState('')
   const [id, setId] = useState(0)
@@ -43,7 +46,7 @@ export function ValueReplay({ open, language }: { open: boolean; language: strin
   const lastRecordedId = selected?.last_id
   const cursor = selected ? Math.min(selected.last_id, Math.max(selected.first_id, id)) : 0
   const current = frame?.id === cursor ? frame : null
-  const visible = frame && frame.id >= (selected?.first_id ?? Infinity) && frame.id <= (selected?.last_id ?? 0) ? frame : null
+  const visible = current
 
   useEffect(() => {
     if (!open) return
@@ -55,18 +58,20 @@ export function ValueReplay({ open, language }: { open: boolean; language: strin
         if (!response.ok) throw new Error('sessions')
         const result: Session[] = await response.json()
         if (!controller.signal.aborted) {
+          if (!Array.isArray(result)) throw new Error("Invalid sessions")
+          setCatalogStatus('ready')
           setSessions(result)
           if (result.length) setChosen(previous => previous || result[0].session)
         }
       } catch {
-        if (!controller.signal.aborted) setError(true)
+        if (!controller.signal.aborted) setCatalogStatus('offline')
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(refresh, 2000)
       }
     }
     void refresh()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [open])
+  }, [open, retry])
 
   useEffect(() => {
     if (!open || !sessionKey || !lastRecordedId) return
@@ -81,6 +86,7 @@ export function ValueReplay({ open, language }: { open: boolean; language: strin
         return response.json()
       }).then((points: ValuePoint[]) => {
         if (controller.signal.aborted) return
+        if (!Array.isArray(points)) throw new Error("Invalid score series")
         lastFetched.current = { session: sessionKey, id: points[points.length - 1]?.id ?? after }
         setSeries(previous => ({
           session: sessionKey,
@@ -126,7 +132,21 @@ export function ValueReplay({ open, language }: { open: boolean; language: strin
     setId(next)
   }
 
-  if (!selected) return <p role="status">{error ? t.error : t.empty}</p>
+  if (!selected) {
+    const offline = catalogStatus === 'offline'
+    const ja = language === 'ja'
+    return <div className="im-service" role="status">
+      <PilotIcon name="focus" />
+      <h3>{offline ? (ja ? '評価セッションに接続できません' : 'Scoring sessions unavailable') :
+        catalogStatus === 'loading' ? t.loading : t.empty}</h3>
+      {offline && <>
+        <p>{ja ? '2 秒ごとに自動で再接続します。' : 'Reconnecting every 2 seconds.'}</p>
+        <button type="button" className="ghost-button" onClick={() => setRetry(n => n + 1)}>
+          {ja ? '再接続' : 'Retry'}
+        </button>
+      </>}
+    </div>
+  }
   return <div className="value-replay">
     <label>{t.session} <select value={selected.session} onChange={event => {
       setChosen(event.target.value)

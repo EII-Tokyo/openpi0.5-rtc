@@ -131,10 +131,10 @@ export function ActionDrawer({ open, onClose, latestAction, language }: Props) {
   return (
     <>
       {open && <button className="drawer-backdrop" type="button" aria-label={ja ? '動作指令を閉じる' : 'Close action drawer'} onClick={onClose} />}
-      <aside className={open ? 'motor-drawer open' : 'motor-drawer'} aria-hidden={!open}>
+      <aside className={open ? 'motor-drawer open' : 'motor-drawer'} aria-hidden={!open} role="dialog" aria-modal="true" aria-labelledby="ActionDrawer-title">
         <div className="motor-drawer-header">
           <div>
-            <h2>{ja ? 'モデルの動作指令' : 'Policy Actions'}</h2>
+            <h2 id="ActionDrawer-title">{ja ? 'モデルの動作指令' : 'Policy Actions'}</h2>
           </div>
           <button className="ghost-button" type="button" onClick={onClose}>
             {ja ? '閉じる' : 'Close'}

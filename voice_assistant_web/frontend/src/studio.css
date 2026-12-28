@@ -1,0 +1,263 @@
+/* Shared palette and spacing with Platform Studio. */
+:root {
+  --pilot-page:#f2f3f6; --pilot-card:#fff; --pilot-subtle:#f5f6f9; --pilot-ink:#12151b;
+  --pilot-muted:#5e6879; --pilot-line:#e2e5eb; --pilot-control-line:#cbd1da;
+  --pilot-primary:#12151b; --pilot-primary-hover:#252b35; --pilot-primary-pressed:#101319;
+  --pilot-selected:#fff1c0; --pilot-selected-border:#efbd25; --pilot-hover:#eef0f4;
+  --pilot-down:#e4e7ee; --pilot-focus:#2363bb; --pilot-radius:14px; --pilot-control-radius:9px;
+  --gold:#ffcb35; --ink:#12151b; --muted:#5e6879; --paper:#fff; --canvas:#f2f3f6; --line:#e2e5eb;
+}
+#root .studio103 {
+  --pad:clamp(12px,1.25vw,24px); --rail:94px;
+  display:grid; height:100dvh; min-height:0; max-width:none; width:100%; gap:0; padding:0; margin:0;
+  grid-template-columns:var(--rail) minmax(0,1fr); grid-template-rows:62px minmax(0,1fr);
+  background:var(--canvas); color:var(--ink); overflow:hidden;
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans",sans-serif;
+}
+#root .studio103[data-compact=true] {--rail:62px}
+.studio103 :is(.station-head,.station-head h1,.station-state,.station-state span,.station-lang,.feed-heading,.feed-bar,.feed-layout,.feed-toggle,.feed-toggle button,.robot-panel h2,.prompt-link,.feed-name) {display:flex;align-items:center;gap:8px}
+#root .studio103 .station-icon {display:inline-grid;place-items:center;flex:none;width:32px;height:32px;color:var(--muted);border:none;border-radius:8px;background:transparent;padding:0;cursor:pointer}
+#root .studio103 .station-icon:hover {background:#e9ecf2;color:var(--ink)}
+.station-head {grid-column:1/-1;background:var(--paper);border-bottom:1px solid var(--line);padding:0 22px 0 16px;min-width:0}
+.studio103 .station-head h1 {margin:0 8px;font-size:20px;font-weight:750;letter-spacing:-.05em;line-height:1}
+.station-head img {width:80px;height:auto}
+.station-id {border-left:1px solid var(--line);padding-left:16px;color:var(--muted);font-size:13px;letter-spacing:.035em;white-space:nowrap}
+.studio103 .station-id b {font-weight:700;color:var(--ink)}
+.studio103 .station-state {margin-left:auto;min-width:0;font-size:13px;gap:12px}
+.station-state span {white-space:nowrap;color:var(--pilot-warning);background:var(--pilot-warning-soft);padding:5px 10px;border-radius:20px;font-variant-numeric:tabular-nums}
+.station-state span:before,.feed-name:before {content:"";width:7px;height:7px;background:currentColor;border-radius:50%;flex:none}
+.station-state [data-live=true] {color:#096945;background:#e1f7ec}
+.station-state strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:capitalize}
+.studio103 .station-lang {border-left:1px solid var(--line);margin-left:10px;padding-left:16px;color:var(--muted);gap:4px}
+.station-lang select {border:none;background:transparent;color:var(--ink);font:inherit;cursor:pointer;padding:5px 0}
+.station-nav {grid-area:2/1;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:12px 8px;background:var(--paper);border-right:1px solid var(--line);overflow:auto;scrollbar-width:thin}
+#root .station-link {position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;flex:none;gap:5px;min-height:clamp(51px,7.6dvh,66px);border:0;border-radius:12px;padding:6px 2px;background:none;color:var(--muted);text-decoration:none;cursor:pointer;font-family:inherit;font-size:11px;font-weight:550;line-height:1.25;text-align:center}
+#root .station-link .pilot-icon {width:21px;height:21px}
+#root .station-link:hover {background:var(--canvas);color:var(--ink)}
+#root .station-link:is(.station-current,[aria-expanded=true]) {background:var(--ink);color:white}
+#root .station-link:is(.station-current,[aria-expanded=true]) svg {color:var(--gold)}
+.station-nav hr {width:65%;margin:6px auto;border:0;border-top:1px solid var(--line)}
+.station-nav .station-link:last-child {margin-top:auto}
+.studio103 .station-nav .reads-count {position:absolute;top:1px;right:4px;background:#fff1c0;color:#674200;border-radius:12px;min-width:17px;padding:2px 4px;font-size:10px}
+.studio103 .station-nav .reads-count[data-severity=error] {color:white;background:var(--pilot-danger)}
+@media(min-width:901px){.studio103[data-compact=true] .station-link span {display:none}}
+#root .studio103 main.layout {
+  grid-area:2/2;display:grid;grid-template-columns:minmax(0,1fr) clamp(345px,27.5vw,490px);
+  grid-template-rows:minmax(0,1fr);padding:var(--pad);gap:var(--pad);width:auto;min-height:0;min-width:0;overflow:auto;
+}
+#root .studio103 main .control-rail {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(158px,1fr) auto;min-height:0;padding:0;border:none;gap:12px;align-self:stretch;overflow:auto;scrollbar-width:thin}
+#root .studio103 .layout .control-rail .panel {background:white;border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
+#root .studio103 .layout .robot-panel {padding:0;gap:0;overflow:hidden}
+#root .studio103 .layout .robot-panel .panel-header {padding:6px 12px 4px 16px;margin:0}
+#root .studio103 .layout .robot-canvas {min-height:0;height:100%;border:none;background:linear-gradient(#fff,#f1f4f9);position:relative;border-radius:0;overflow:hidden}
+.robot-canvas>span {position:absolute;inset:0;display:grid;place-content:center;color:var(--muted);background:var(--pilot-subtle)}
+#root .studio103 .layout .panel-header h2 {color:var(--ink);font-size:17px;font-weight:680;letter-spacing:-.02em;margin:0}
+#root .studio103 .layout .voice-panel {display:flex;align-items:stretch;flex-direction:column;gap:12px}
+#root .studio103 .pilot-controls-heading {margin:0;gap:6px}
+#root .studio103 .pilot-voice-toolbar {min-width:0}
+#root .studio103 .voice-orb {min-height:32px;padding:5px 11px;font-size:13px;border-radius:18px}
+#root .studio103 .voice-orb.idle:enabled {color:var(--ink);background:var(--gold);border-color:transparent}
+#root .studio103 .voice-prompt-panel {display:grid;gap:6px;align-content:start;margin:0;padding:12px;background:var(--pilot-subtle);border:0;border-radius:11px}
+.studio103 [data-active-checkpoint] {display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;font-size:12px;min-width:0;color:var(--muted);margin:0 0 4px}
+.studio103 [data-active-checkpoint] code {grid-column:1/-1;overflow-wrap:anywhere;color:var(--ink);font:12px/1.45 ui-monospace,monospace}
+#root .studio103 [data-active-checkpoint] strong {background:#ffea9b;color:#493500;font-weight:650;padding:2px 7px;border-radius:6px}
+.studio103 .prompt-link {border:none;border-top:1px solid var(--line);background:transparent;padding:7px 0 0;color:var(--muted);font-weight:600;font-size:12px;cursor:pointer;justify-content:space-between}
+.studio103 .prompt-link:hover {color:var(--ink)}
+#root .studio103 .voice-prompt-panel pre {background:transparent;padding:0;min-height:32px;max-height:clamp(62px,10dvh,140px);height:auto;margin:0;color:var(--ink);line-height:1.45;font-size:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#root .studio103 .pilot-task-group h3 {font-size:12px;font-weight:600;letter-spacing:.01em;margin-bottom:6px}
+#root .studio103 .pilot-task-group .task-card {min-height:47px;gap:7px;background:#fff;border:1px solid #dce0e7;border-radius:10px;color:var(--ink);padding:7px 8px;box-shadow:0 1px 2px #12151b05;transform:none;display:flex}
+#root .studio103 .pilot-task-group:first-child .task-card:enabled {background:var(--ink);color:white;border-color:var(--ink)}
+#root .studio103 .pilot-task-group:first-child .task-card:enabled .pilot-task-symbol {background:transparent;color:var(--gold)}
+#root .studio103 .pilot-task-group .task-card:enabled:hover {border-color:#d5a400;background:#fff6d4;color:#12151b}
+#root .studio103 .pilot-task-group .task-card:enabled:hover .pilot-task-symbol {color:inherit}
+#root .studio103 .task-card:disabled {background:var(--pilot-subtle);color:#697384;opacity:1}
+#root .studio103 .task-card[data-task="5"] {color:#a02736}
+#root .studio103 .task-card strong {font-size:13px;font-weight:580;color:inherit}
+#root .studio103 .pilot-task-symbol {width:20px;height:24px;background:transparent;color:inherit}
+#root .studio103 .pilot-task-symbol svg {width:18px;height:18px}
+.task-card kbd {margin-left:auto;border:1px solid currentColor;border-radius:4px;font:11px/16px ui-monospace,monospace;min-width:16px;opacity:.7;text-align:center}
+@media(pointer:coarse),(max-width:1250px) { .task-card kbd {display:none} }
+/* The canvas is never cropped by its parent. Labels have their own row. */
+.feeds {display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;min-height:0;min-width:0}
+.feed-heading {min-height:36px}
+.studio103 .feed-heading h2 {font-size:23px;letter-spacing:-.035em;font-weight:700;margin:0}
+.feed-count {background:#ffefb0;color:#724f00;font-size:12px;font-weight:650;line-height:20px;padding:1px 8px;border-radius:7px}
+.feed-count[data-ready=true] {background:white;color:var(--muted);border:1px solid var(--line)}
+.feed-layout {margin-left:auto}
+.feed-heading small {color:var(--muted)}
+#root .studio103 .feed-toggle {gap:2px;background:#e3e6ec;border-radius:10px;padding:3px}
+#root .studio103 .feed-toggle button {justify-content:center;font:550 13px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;color:#535e70;background:none;border:none;cursor:pointer;border-radius:8px;padding:6px 12px;min-height:30px;gap:5px}
+#root .studio103 .feed-toggle button:hover {background:#ffffff80}
+#root .studio103 .feed-toggle button[aria-pressed=true] {background:white;color:var(--ink);box-shadow:0 1px 4px #10151b14}
+.feed-matrix {display:grid;min-height:0;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.feed-matrix[data-layout=focus] {grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,2.1fr) minmax(0,1fr)}
+.feed-matrix[data-layout=focus] .feed:first-child {grid-column:1/-1}
+.feed-matrix[data-layout=one] {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.feed {background:#fff;display:grid;grid-template-rows:auto minmax(0,1fr);border:1px solid var(--line);overflow:hidden;border-radius:14px;min-width:0;min-height:0;container-type:inline-size}
+.studio103 .feed-bar {min-height:42px;padding:4px 8px 4px 14px;gap:10px}
+#root .studio103 .feed-bar .feed-toggle {background:#eef0f4;padding:2px;border-radius:8px}
+#root .studio103 .feed-bar .feed-toggle button {min-height:22px;font-size:11px;padding:3px 8px;border-radius:6px}
+.feed-name {font-size:14px;font-weight:620;white-space:nowrap}
+.feed-name:before {background:#d99713}
+.feed[data-live=true] .feed-name:before {background:#159368}
+.feed-bar small {margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.feed-image {position:relative;min-height:0;min-width:0;background:#11141a}
+#root .studio103 .feed-image canvas {position:absolute;inset:0;display:block;object-fit:contain;width:100%;height:100%;border:0;border-radius:0}
+.feed-image span {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;color:#ebeff6;background:#151a22ca;font-size:13px}
+@container (max-width:300px) {
+  .studio103 .feed-bar {padding:3px 4px 3px 7px;gap:4px;min-height:34px}
+  .feed-name {font-size:12px;gap:4px}
+  .feed-bar .feed-toggle+small {display:none}
+  .feed-bar .station-icon {margin-left:auto}
+}
+@container (max-width:215px) {
+  .feed-bar small {display:none}
+  #root .studio103 .feed-bar .feed-toggle button {font-size:10px;padding:2px 5px}
+  .feed-bar:has(.feed-toggle){display:grid;grid-template-columns:1fr auto;gap:1px}
+  .feed-bar .feed-toggle {grid-area:2/1/3/3;justify-self:stretch}
+  .feed-bar .feed-toggle button {flex:1}
+}
+@media(min-width:901px) and (max-height:815px) {
+  #root .studio103 {--pad:12px;grid-template-rows:52px minmax(0,1fr)}
+  #root .studio103 .layout .control-rail {grid-template-rows:minmax(132px,1fr) auto;gap:8px}
+  #root .studio103 .layout .control-rail .voice-panel {padding:10px 12px;gap:8px}
+  #root .studio103 .voice-prompt-panel {padding:8px 12px;gap:3px}
+  #root .studio103 .voice-prompt-panel pre {max-height:58px}
+  #root .studio103 .pilot-task-group .task-card {min-height:38px;padding:5px}
+  #root .studio103 .pilot-task-groups {gap:6px}
+  #root .studio103 .feeds,.feed-matrix {gap:8px}
+}
+@media(max-width:900px) {
+  #root .studio103 {height:auto;min-height:100dvh;display:flex;flex-direction:column;overflow:visible}
+  #root .studio103 .collapse-rail {display:none}
+  .studio103 .station-head {min-height:54px;padding:5px 12px}
+  .studio103 .station-head h1 {margin:0}
+  .station-nav {flex-direction:row;padding:6px 10px;border-bottom:1px solid var(--line);border-right:0;gap:4px;scrollbar-width:thin}
+  #root .station-link {padding:5px 9px;min-height:46px;gap:3px;border-radius:9px}
+  .station-nav hr {margin:auto 4px;height:28px;border:0;border-left:1px solid var(--line);width:1px;flex:none}
+  #root .studio103 main.layout {display:flex;flex-direction:column;overflow:visible}
+  #root .studio103 .feeds {gap:8px}
+  #root .studio103 .feed-matrix {height:calc(75vw + 68px);gap:8px}
+  #root .studio103 .feed-matrix[data-layout=one] {height:calc(75vw + 22px)}
+  #root .studio103 .feed-matrix[data-layout=focus] {height:calc(100vw + 80px)}
+  #root .studio103 main .control-rail {grid-template-columns:minmax(0,1fr) minmax(320px,1.2fr);grid-template-rows:auto;overflow:visible;align-items:stretch}
+  #root .studio103 .layout .robot-panel {align-self:start;height:clamp(205px,36vw,360px)}
+  .studio103 .feed-heading h2 {font-size:19px}
+  .feed-heading {flex-wrap:wrap}
+  .feed-heading small {order:3;width:100%}
+}
+@media(max-width:680px) {
+  #root .studio103 main .control-rail {display:flex;flex-direction:column}
+  #root .studio103 .layout .robot-panel {width:100%;order:1}
+  .station-id,.station-lang svg {display:none}
+  .studio103 .station-head {flex-wrap:wrap;gap:4px 8px}
+  .studio103 .station-head h1 {font-size:17px;gap:5px}
+  .station-head img {width:60px}
+  .studio103 .station-lang {padding-left:5px;margin-left:0;font-size:12px}
+  .studio103 .station-state {gap:5px;font-size:11px;max-width:45%}
+  .studio103 .station-state strong {max-width:22vw}
+  #root .studio103 .feed-toggle button {font-size:12px;padding:6px}
+  #root .studio103 .layout .voice-panel {padding:12px}
+  #root .studio103 .feed-matrix {height:calc(75vw + 105px)}
+  .feed-matrix[data-layout=focus] .feed-name:before {display:none}
+  .feed-matrix[data-layout=focus] .feed-name {font-size:10px;white-space:normal}
+  .feed {border-radius:10px}
+}
+@media(max-width:380px) {
+  #root .studio103 {--pad:8px}
+  .studio103 .station-state {order:3;width:100%;max-width:none;justify-content:space-between}
+  .studio103 .station-state strong {max-width:70vw}
+  .studio103 .station-lang {margin-left:auto}
+  .feed-heading .feed-toggle svg {display:none}
+}
+/* Drawers use the same paper and navigation states as the main console. */
+#root .studio103 :is(dialog,.motor-drawer) {--pilot-chart-secondary:#1673b4;color:var(--ink);background:white;box-shadow:0 18px 64px #10172225;overscroll-behavior:contain;scrollbar-width:thin}
+#root .studio103 dialog::backdrop,#root .studio103 .drawer-backdrop {background:#0c132658;backdrop-filter:blur(2px)}
+#root .studio103 .inference-settings-drawer {padding:0 22px 24px;border:0}
+#root .studio103 .inference-monitor-drawer:not(.is-recording-review) {width:min(820px,100vw)}
+#root .studio103 :is(.motor-drawer-header,.reads-head,.pilot-settings>header) {min-height:64px;padding-block:12px;background:white;border-bottom:1px solid var(--line);gap:8px}
+#root .studio103 .inference-settings-drawer>.motor-drawer-header {position:sticky;top:0;z-index:5;margin-bottom:14px}
+#root .studio103 :is(.motor-drawer-header,.reads-head,.pilot-settings>header) h2 {display:flex;gap:10px;align-items:center;font-size:21px;font-weight:680;letter-spacing:-.025em}
+.studio103 :is(.motor-drawer-header,.reads-head,.pilot-settings>header) h2:before {content:"";width:5px;height:19px;flex:none;border-radius:3px;background:var(--gold)}
+#root .studio103 :is(.conditioning-close,.reads-head button,.motor-drawer-header .ghost-button) {background:var(--canvas);border-color:transparent;border-radius:10px}
+#root .studio103 :is(.conditioning-close,.reads-head button,.motor-drawer-header .ghost-button):hover {background:#e0e5ed}
+#root .studio103 .inference-monitor-views {position:sticky;top:63px;z-index:4;background:white;gap:4px;padding:5px 0 12px;margin:0 0 12px;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;box-shadow:0 -14px white}
+#root .studio103 .inference-monitor-views button {padding:9px 14px;border:none;border-radius:9px;white-space:nowrap;font-weight:580;color:var(--muted);background:var(--canvas)}
+#root .studio103 .inference-monitor-views button[aria-pressed=true] {background:var(--ink);color:white}
+#root .studio103 .inference-monitor-views button:hover {background:var(--pilot-selected);color:var(--ink)}
+#root .studio103 .high-level-fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#root .studio103 .high-level-fields>div:first-child {grid-column:1/-1;background:#fff8df;border-color:#f7e9b3}
+#root .studio103 .high-level-fields>div {padding:14px 16px;border:1px solid var(--line)}
+#root .studio103 .high-level-fields dt {font-weight:600;color:var(--muted)}
+#root .studio103 .high-level-metrics {display:flex;flex-wrap:wrap;gap:5px;margin:12px 0;font-variant-numeric:tabular-nums}
+.studio103 .high-level-metrics span {border-radius:7px;padding:5px 9px;background:var(--canvas);font-size:12px;color:var(--ink)}
+#root .studio103 :is(.high-level-low-prompt pre,.conditioning-prompt-text,.conditioning-prompt-protocol pre) {background:#171b24;color:#eff4ff;font:13px/1.65 ui-monospace,monospace;padding:16px;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+#root .studio103 :is(.reads-body,.runtime-parameters-section,.pilot-settings-content,.conditioning-body) {font-size:14px;line-height:1.55}
+#root .studio103 :is(.reads-pair section,.motor-chart-card,.motor-legend,.value-monitor-metrics>div,.vq-recording-card,.conditioning-fieldset) {padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--pilot-subtle)}
+#root .studio103 .reads-pair strong {font-size:30px;font-weight:650}
+#root .studio103 :is(.reads-body,.sol-request-latencies) table th {background:var(--canvas);color:var(--muted);padding:10px 8px;font-size:12px;font-weight:600}
+#root .studio103 :is(.reads-body,.sol-request-latencies) table td {padding:10px 8px;border-color:var(--line)}
+#root .studio103 .runtime-parameters-section {padding:14px 16px;background:var(--pilot-subtle);border:1px solid var(--line);border-radius:14px;margin:12px 0}
+#root .studio103 .runtime-parameters-section h3 {font-size:15px;font-weight:650;margin:0 0 8px}
+#root .studio103 .runtime-parameters-section dd {font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+#root .studio103 .motor-chart-card {background:white;padding:12px}
+#root .studio103 .motor-drawer {padding:0 20px 16px}
+#root .studio103 .motor-drawer-scroll {padding:0}
+#root .studio103 :is(.value-monitor-metrics,.vq-recording-metrics) dd {font-weight:650;font-variant-numeric:tabular-nums}
+#root .studio103 .vq-recording {--vq-value:#0e6fba;--vq-q:#ac5508;background:var(--canvas)}
+#root .studio103 .vq-recording-card {background:white}
+#root .studio103 .conditioning-fieldset legend {padding:0 5px;font-size:14px;font-weight:650}
+#root .studio103 .conditioning-active {background:#eff3f8;padding:9px 12px;border-radius:10px}
+#root .studio103 .conditioning-option:has(:checked) {border-color:#e9bc23;background:#ffefb1;color:var(--ink)}
+#root .studio103 .pilot-settings-content>section {border:1px solid var(--line);background:var(--pilot-subtle);border-radius:12px;padding:14px;margin:12px 0}
+#root .studio103 .pilot-settings-content>section h3 {font-weight:650}
+#root .studio103 .pilot-settings-content .pilot-segment button[aria-pressed=true] {color:var(--ink);background:var(--gold)}
+#root .studio103 .pilot-settings-content .pilot-segment button:disabled {opacity:.62}
+.studio103 .studio-empty {display:grid;justify-items:center;gap:12px;padding:clamp(32px,10vh,116px) 16px;text-align:center;background:var(--canvas);border-radius:16px}
+.studio103 .studio-empty svg {height:38px;width:38px;padding:9px;border-radius:12px;color:var(--ink);background:var(--gold)}
+.studio103 .studio-empty p {max-width:44ch;margin:0;color:var(--muted)}
+.studio103 .studio-empty a {font-weight:600}
+#root .studio103 .pilot-runtime-alert {position:fixed;top:70px;z-index:38;max-width:calc(100vw - 24px)}
+@media(max-width:640px) {
+  #root .studio103 :is(.motor-drawer,.inference-settings-drawer) {width:100vw;padding-inline:12px}
+  #root .studio103 .high-level-fields {grid-template-columns:minmax(0,1fr)}
+  #root .studio103 .inference-monitor-views button {padding:8px 11px}
+  #root .studio103 .pilot-settings>header {flex-wrap:wrap;gap:6px}
+  #root .studio103 .pilot-settings>header small {order:3;flex-basis:100%}
+  #root .studio103 .pilot-settings-content {padding:0 12px 12px}
+  #root .studio103 .pilot-settings-content>section {padding:10px}
+}
+#root .studio103 .historical {background:#fff3d4;color:#7a4600;padding:10px 12px;border-radius:8px;opacity:1}
+.studio103 .current-prompt {margin:0 0 22px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.studio103 .current-prompt h3 {margin:14px 0 8px;font-size:15px}
+#root .station-nav:has([aria-expanded=true]) .station-current {background:var(--canvas);color:var(--muted)}
+#root .station-nav:has([aria-expanded=true]) .station-current svg {color:var(--muted)}
+#root .studio103.only-preview {grid-template-columns:1fr}
+#root .only-preview .feeds {padding:var(--pad)}
+.only-preview .view-only {margin-left:auto;background:var(--pilot-selected);padding:5px 9px;border-radius:8px;font-size:12px}
+@media (max-width:480px) {
+  .only-preview .view-only {padding:4px;font-size:11px}
+}
+
+/* Task positions stay fixed across policy changes. */
+#root .studio103 .pilot-task-group .task-card:is([data-intent=insert],[data-intent=unscrew]) {
+  --task-face:var(--ink); min-height:62px; gap:9px; padding:8px 10px;
+}
+#root .studio103 .task-card[data-intent]:disabled {--task-face:var(--pilot-subtle)}
+#root .studio103 .task-card[data-intent]:enabled:hover {--task-face:#fff6d4}
+#root .studio103 .task-card[data-intent] .task-bottle {color:var(--bottle-ink, currentColor)}
+#root .studio103 .task-card[data-intent]:enabled:not(:hover) .task-bottle {--bottle-ink:#f4f6fa}
+#root .studio103 .task-card:is([data-intent=insert],[data-intent=unscrew]) .pilot-task-symbol {
+  width:36px; height:42px;
+}
+#root .studio103 .task-card[data-intent] .pilot-task-symbol svg {width:100%;height:100%}
+#root .studio103 .task-card[data-intent] .pilot-task-label {text-align:left; gap:3px}
+#root .studio103 .task-card[data-intent] strong {text-align:left; line-height:1.22}
+#root .studio103 .task-card[data-intent] small {line-height:1.25;font-size:11px;overflow-wrap:anywhere}
+#root .studio103 .task-card[data-intent=rinse] {grid-column:1 / -1}
+@media(max-width:400px), (min-width:901px) and (max-height:815px) {
+  #root .studio103 .pilot-task-group .task-card:is([data-intent=insert],[data-intent=unscrew]) {
+    gap:6px; padding:5px 6px; min-height:53px;
+  }
+  #root .studio103 .task-card:is([data-intent=insert],[data-intent=unscrew]) .pilot-task-symbol {width:30px;height:36px}
+}

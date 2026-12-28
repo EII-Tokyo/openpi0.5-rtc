@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -10,6 +12,13 @@ class HealthResponse(BaseModel):
 
 
 class RuntimeStatePayload(BaseModel):
+    controller_status: Literal["live", "offline", "stale"] = "offline"
+    follower_only: bool | None = None
+    teleop_available: bool = False
+    rinse_available: bool = False
+    sleep_keeps_runtime: bool = False
+    task_mode: str = "legacy"
+    inference_prompt: str | None = None
     timestamp: float | None = None
     mode: str = "waiting"
     current_task: str | None = None
