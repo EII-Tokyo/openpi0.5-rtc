@@ -109,6 +109,16 @@ class MlpBlock(nn.Module):
         return nn.Dense(d, dtype=self.dtype_mm, **inits)(x)
 
 
+def spatial_attention(query, key, value, **kwargs):
+    """Use cuDNN only for plain GPU attention. Preserve the temporal and masked paths."""
+    if (kwargs.get("mask") is None and kwargs.get("bias") is None
+            and not kwargs.get("dropout_rate") and not kwargs.get("module")
+            and query.dtype in (jnp.bfloat16, jnp.float16) and jax.default_backend() == "gpu"
+            and query.ndim == 4 and query.shape[-1] == 72 and query.shape == key.shape == value.shape):
+        return jax.nn.dot_product_attention(query, key, value, implementation="cudnn")
+    return nn.dot_product_attention(query, key, value, **kwargs)
+
+
 class Encoder1DBlock(nn.Module):
     """Single transformer encoder block (MHSA + MLP)."""
 
@@ -117,10 +127,13 @@ class Encoder1DBlock(nn.Module):
     dropout: float = 0.0
     dtype_mm: str = "float32"
 
+    cudnn_spatial_attention: bool = False
+
     def setup(self):
         # Keep parameter paths compatible with existing image/video checkpoints.
         self.ln0 = nn.LayerNorm(name="LayerNorm_0", dtype=self.dtype_mm)
         self.attn = nn.MultiHeadDotProductAttention(
+            attention_fn=spatial_attention if self.cudnn_spatial_attention else nn.dot_product_attention,
             num_heads=self.num_heads,
             kernel_init=nn.initializers.xavier_uniform(),
             dtype=self.dtype_mm,
@@ -215,6 +228,7 @@ class Encoder(nn.Module):
     remat_policy: str = "nothing_saveable"
     dtype_mm: str = "float32"
     temporal_every_n_layers: int = 4
+    cudnn_spatial_attention: bool = False
 
     @nn.compact
     def __call__(self, x, deterministic=True):  # noqa: FBT002
@@ -243,6 +257,7 @@ class Encoder(nn.Module):
                 length=self.depth,
             )(
                 name="encoderblock",
+                cudnn_spatial_attention=self.cudnn_spatial_attention,
                 dtype_mm=self.dtype_mm,
                 mlp_dim=self.mlp_dim,
                 num_heads=self.num_heads,
@@ -254,6 +269,7 @@ class Encoder(nn.Module):
             for lyr in range(self.depth):
                 block_cur = Encoder1DBlock(
                     name=f"encoderblock_{lyr}",
+                    cudnn_spatial_attention=self.cudnn_spatial_attention,
                     dtype_mm=self.dtype_mm,
                     mlp_dim=self.mlp_dim,
                     num_heads=self.num_heads,
@@ -321,6 +337,7 @@ class _Module(nn.Module):
     dtype_mm: str = "float32"
     temporal_every_n_layers: int = 4
     image_tokens_per_image: int | None = None
+    cudnn_spatial_attention: bool = False
 
     @nn.compact
     def __call__(self, image, *, train=False):
@@ -373,6 +390,7 @@ class _Module(nn.Module):
             dtype_mm=self.dtype_mm,
             temporal_every_n_layers=self.temporal_every_n_layers,
             name="Transformer",
+            cudnn_spatial_attention=self.cudnn_spatial_attention,
         )(x, deterministic=not train)
         encoded = out["encoded"] = x[:, -1, :, :]
         if self.image_tokens_per_image is not None:

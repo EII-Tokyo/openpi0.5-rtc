@@ -161,6 +161,8 @@ class Attention(nn.Module):
     """Attention module."""
 
     configs: Sequence[Config]
+    training_suffix_sizes: tuple[int, int] | None = None
+    fa3_prefix_attention: bool = False
 
     @nn.compact
     def __call__(self, xs, positions, attn_mask, kv_cache, capture_attention=False):
@@ -207,6 +209,10 @@ class Attention(nn.Module):
 
         k = _apply_rope(k, positions=positions)
 
+        if self.fa3_prefix_attention:
+            from jax.ad_checkpoint import checkpoint_name
+
+            q, k, v = (checkpoint_name(z, "prefix_attention") for z in (q, k, v))
         # should still be half-precision here (if input was half-precision)
         assert q.dtype == k.dtype == v.dtype == dtype
 
@@ -216,28 +222,74 @@ class Attention(nn.Module):
             v = jnp.concatenate([cache_v, v], axis=1)
 
         q = einops.rearrange(q, "B T (K G) H -> B T K G H", K=self.configs[0].num_kv_heads)
-        logits = jnp.einsum("BTKGH,BSKH->BKGTS", q, k, preferred_element_type=jnp.float32)
+        sizes = self.training_suffix_sizes
+        # Only the full training pass has a joint prefix + action + future-video suffix.
+        # Cached decoding, attention diagnostics and a plain action suffix stay dense.
+        if (sizes is not None and kv_cache is None and not capture_attention
+                and jax.default_backend() == "gpu" and q.dtype == jnp.bfloat16
+                and q.shape[-1] == 256 and k.shape[2] == 1
+                and len(xs) == 2 and xs[0] is not None and xs[1] is not None
+                and xs[1].shape[1] == sum(sizes)):
+            q, k, v = sharding.activation_sharding_constraint((q, k, v))
+            prefix = xs[0].shape[1]
 
-        if attn_mask.shape != (q.shape[0], 1, q.shape[1], k.shape[1]):
-            raise ValueError(
-                f"Attention mask with shape {attn_mask.shape} but shapes for q and k are: {q.shape} and {k.shape}"
+            def region(start, stop):
+                # Each query block sees every earlier block plus its entire own block.
+                # Preserve the original padding and video ownership mask within that region.
+                if self.fa3_prefix_attention and start == 0 and stop % 2 == 0:
+                    from openpi.models.attn_fa3 import attention
+                    visible = attn_mask[:, :, :stop, :stop]
+                    pq = q[:, :stop].reshape(q.shape[0], stop, -1, q.shape[-1])
+                    pv = v[:, :stop]
+                    out = attention(pq, k[:, :stop], pv, visible)
+                    # Exactly reproduce the key-zero fallback on unused query rows.
+                    out = jnp.where(visible[:, 0].any(-1)[:, :, None, None], out, pv[:, :1])
+                    return out.reshape(q[:, :stop].shape)
+                if start > 0:
+                    # A suffix query sees the preceding blocks and its own valid keys.
+                    query = q[:, start:stop].reshape(q.shape[0], stop - start, -1, q.shape[-1])
+                    visible = attn_mask[:, :, start:stop, :stop]
+                    from openpi.models.attn_fa3 import attention
+                    out = attention(query, k[:, :stop], v[:, :stop], visible)
+                    return out.reshape(q[:, start:stop].shape)
+                scores = jnp.einsum(
+                    "BTKGH,BSKH->BKGTS", q[:, start:stop], k[:, :stop], preferred_element_type=jnp.float32
+                )
+                visible = attn_mask[:, :, None, start:stop, :stop]
+                scores = jnp.where(visible, scores, -2.3819763e38)
+                weights = jax.nn.softmax(scores, axis=-1).astype(dtype)
+                return jnp.einsum("BKGTS,BSKH->BTKGH", weights, v[:, :stop])
+
+            action_end = prefix + sizes[0]
+            encoded = jnp.concatenate(
+                (region(0, prefix), region(prefix, action_end), region(action_end, q.shape[1])), axis=1
+            )
+            attention_summary = None
+        else:
+            logits = jnp.einsum("BTKGH,BSKH->BKGTS", q, k, preferred_element_type=jnp.float32)
+
+            if attn_mask.shape != (q.shape[0], 1, q.shape[1], k.shape[1]):
+                raise ValueError(
+                    f"Attention mask with shape {attn_mask.shape} but shapes for q and k are: {q.shape} and {k.shape}"
+                )
+
+            # big_neg = jnp.finfo(logits.dtype).min
+            big_neg = -2.3819763e38  # See gemma/modules.py
+            masked_logits = jnp.where(attn_mask[:, :, None, :, :], logits, big_neg)
+
+            probs = jax.nn.softmax(masked_logits, axis=-1).astype(dtype)
+            # Keep the query dimension so a diagnostic caller can inspect how
+            # different future action tokens look at the visual prefix. Reducing
+            # over KV groups and query heads makes the capture small enough to use
+            # during a real robot run.
+            attention_summary = (
+                jnp.mean(probs.astype(jnp.float32), axis=(1, 2)) if capture_attention else None
             )
 
-        # big_neg = jnp.finfo(logits.dtype).min
-        big_neg = -2.3819763e38  # See gemma/modules.py
-        masked_logits = jnp.where(attn_mask[:, :, None, :, :], logits, big_neg)
-
-        probs = jax.nn.softmax(masked_logits, axis=-1).astype(dtype)
-        # Keep the query dimension so a diagnostic caller can inspect how
-        # different future action tokens look at the visual prefix. Reducing
-        # over KV groups and query heads makes the capture small enough to use
-        # during a real robot run.
-        attention_summary = (
-            jnp.mean(probs.astype(jnp.float32), axis=(1, 2)) if capture_attention else None
-        )
-
-        encoded = jnp.einsum("BKGTS,BSKH->BTKGH", probs, v)
+            encoded = jnp.einsum("BKGTS,BSKH->BTKGH", probs, v)
         encoded = einops.rearrange(encoded, "B T K G H -> B T (K G) H")
+        if self.fa3_prefix_attention:
+            encoded = checkpoint_name(encoded, "prefix_attention")
 
         out = []
         start = 0
@@ -296,6 +348,9 @@ class Block(nn.Module):
     """Transformer block."""
 
     configs: tuple[Config, ...]
+    training_suffix_sizes: tuple[int, int] | None = None
+    fa3_prefix_attention: bool = False
+    cache_prefix_gate: bool = False
 
     dropout: float = 0.0
     dropout_bdims: tuple[int, ...] = ()
@@ -317,7 +372,7 @@ class Block(nn.Module):
         xs = sharding.activation_sharding_constraint(xs)
         drop = nn.Dropout(self.dropout, self.dropout_bdims) if self.dropout else lambda x, _: x
 
-        attn = Attention(configs=self.configs, name="attn")
+        attn = Attention(configs=self.configs, training_suffix_sizes=self.training_suffix_sizes, fa3_prefix_attention=self.fa3_prefix_attention, name="attn")
 
         pre_attn = []
         gates = []
@@ -342,6 +397,10 @@ class Block(nn.Module):
         post_attn = jax.tree.map(lambda x: drop(x, deterministic), post_attn)
         post_attn = sharding.activation_sharding_constraint(post_attn)
         xs = [_gated_residual(x, y, gate) for x, y, gate in zip(xs, post_attn, gates, strict=True)]
+        if self.fa3_prefix_attention:
+            from jax.ad_checkpoint import checkpoint_name
+
+            xs = [checkpoint_name(z, "prefix_attention") if z is not None else z for z in xs]
         xs = sharding.activation_sharding_constraint(xs)
 
         out = []
@@ -350,6 +409,7 @@ class Block(nn.Module):
             if x is not None:
                 x, gate = RMSNorm(name=_name("pre_ffw_norm", i))(x, adarms_cond[i])  # noqa: PLW2901
                 x = lora.FeedForward(  # noqa: PLW2901
+                    cache_gate=self.cache_prefix_gate and i == 0,
                     features=config.width,
                     hidden_dim=config.mlp_dim,
                     name=_name("mlp", i),
@@ -393,6 +453,9 @@ class Module(nn.Module):
     dropout: float = 0.0
     dropout_bdims: tuple[int, ...] = ()  # Every float is dropped independently.
     adarms: bool = False
+    training_suffix_sizes: tuple[int, int] | None = None
+    fa3_prefix_attention: bool = False
+    cache_prefix_gate: bool = False
 
     def setup(self):
         # all experts must have the same depth
@@ -407,7 +470,14 @@ class Module(nn.Module):
             Block,
             prevent_cse=False,
             static_argnums=(7, 8, 9),  # deterministic, capture_attention, capture_hidden
-            policy=jax.checkpoint_policies.nothing_saveable,
+            # Keep the prefix FFN gate for backward. Rematerialize all other intermediates.
+            policy=(
+                # Save the small cuDNN forward statistics as well as the named projections.
+                (lambda prim, *args, **kwargs: prim.name.startswith("dot_product_attention_fwd")
+                 or jax.checkpoint_policies.save_only_these_names("ffn_gate", "prefix_attention")(prim, *args, **kwargs))
+                if self.cache_prefix_gate
+                else jax.checkpoint_policies.nothing_saveable
+            ),
         )
         self.layers = nn.scan(
             block_cls,
@@ -426,6 +496,9 @@ class Module(nn.Module):
             length=self.configs[0].depth,
         )(
             configs=self.configs,
+            training_suffix_sizes=self.training_suffix_sizes,
+            fa3_prefix_attention=self.fa3_prefix_attention,
+            cache_prefix_gate=self.cache_prefix_gate,
             dropout=self.dropout,
             dropout_bdims=self.dropout_bdims,
         )

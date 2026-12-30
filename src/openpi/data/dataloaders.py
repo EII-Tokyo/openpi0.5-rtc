@@ -60,6 +60,7 @@ def create_data_loader(
         num_batches=num_batches,
         num_workers=config.num_workers,
         seed=config.seed,
+        short_prompt_len=getattr(config.model, "short_prompt_len", None),
     )
 
     return DataLoaderImpl(data_config, data_loader)
@@ -78,6 +79,7 @@ class TorchDataLoader:
         num_batches: int | None = None,
         num_workers: int = 0,
         seed: int = 0,
+        short_prompt_len: int | None = None,
     ):
         """Create a PyTorch data loader.
 
@@ -107,6 +109,7 @@ class TorchDataLoader:
                 jax.sharding.PartitionSpec("B"),
             )
         self._num_batches = num_batches
+        self._short_prompt_len = short_prompt_len
 
         mp_context = None
         if num_workers > 0:
@@ -142,10 +145,29 @@ class TorchDataLoader:
                     batch = next(data_iter)
                 except StopIteration:
                     break  # We've exhausted the dataset. Create a new iterator and start over.
+                # Check the CPU mask before transferring data. Never synchronize device lengths.
+                if self._short_prompt_len is not None:
+                    batch = trim_prompt_padding(batch, self._short_prompt_len)
                 num_items += 1
                 yield jax.tree.map(
                     lambda x: jax.make_array_from_process_local_data(self._sharding, _as_numpy(x)), batch
                 )
+
+
+def trim_prompt_padding(batch, limit):
+    """Select one static width for the entire microbatch without touching action/video masks."""
+    mask = batch["tokenized_prompt_mask"]
+    if mask.ndim != 2 or limit <= 0 or mask.shape != batch["tokenized_prompt"].shape:
+        raise ValueError("Invalid prompt mask or bucket")
+    if mask.shape[1] <= limit or _as_numpy(mask[:, limit:]).any():
+        return batch
+    short = dict(batch)
+    for field in ("tokenized_prompt", "tokenized_prompt_mask", "token_ar_mask", "token_loss_mask"):
+        if batch.get(field) is not None:
+            if batch[field].shape != mask.shape:
+                raise ValueError(f"Prompt shape mismatch for {field}")
+            short[field] = batch[field][:, :limit]
+    return short
 
 
 def _as_numpy(value):

@@ -42,8 +42,20 @@ class Pi0Config(_model.BaseModelConfig):
     # Keep historical checkpoints on their original flat positions.
     use_mrope: bool = False
     mrope_action_ttt: bool = False
+    # Training-only optimizations. Keep the original tokenizer capacity.
+    short_prompt_len: int | None = None
+    cudnn_spatial_attention: bool = False
+    split_video_attention: bool = False
+    cache_prefix_gate: bool = False
+    fa3_prefix_attention: bool = False
 
     def __post_init__(self):
+        if self.fa3_prefix_attention and not self.split_video_attention:
+            raise ValueError("FA3 prefix attention requires split video attention")
+        if self.split_video_attention and not self.video_flow_cameras:
+            raise ValueError("Split video attention requires a video flow training suffix")
+        if self.short_prompt_len is not None and not (0 < self.short_prompt_len < (self.max_token_len or 256)):
+            raise ValueError("Short prompt bucket must fit inside the tokenizer capacity")
         if self.mrope_action_ttt and not self.use_mrope:
             raise ValueError("Three-axis action positions require mRoPE")
         if self.use_mrope:

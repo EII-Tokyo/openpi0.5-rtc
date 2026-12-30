@@ -1,4 +1,5 @@
 import logging
+import math
 
 import einops
 import flax.nnx as nnx
@@ -85,6 +86,13 @@ class Pi0(_model.BaseModel):
                 configs=[paligemma_config, action_expert_config],
                 embed_dtype=config.dtype,
                 adarms=True,
+                cache_prefix_gate=config.cache_prefix_gate,
+                fa3_prefix_attention=config.fa3_prefix_attention,
+                training_suffix_sizes=(
+                    (config.action_horizon, math.prod(video_latent_shape(config.video_flow_layout)[:-1])
+                     * video_target_views(config.video_flow_cameras, config.video_flow_layout))
+                    if config.split_video_attention else None
+                ),
             )
         )
         llm.lazy_init(rngs=rngs, method="init", use_adarms=[False, True])
@@ -92,6 +100,7 @@ class Pi0(_model.BaseModel):
             _siglip.Module(
                 num_classes=paligemma_config.width,
                 variant="So400m/14",
+                cudnn_spatial_attention=config.cudnn_spatial_attention,
                 pool_type="none",
                 image_tokens_per_image=config.image_tokens_per_image,
                 scan=True,

@@ -90,6 +90,7 @@ class FeedForward(nn.Module):
 
     features: int
     hidden_dim: int
+    cache_gate: bool = False
     # If not None, apply LoRA to the weight.
     lora_config: LoRAConfig | None = None
 
@@ -128,6 +129,10 @@ class FeedForward(nn.Module):
             self.w_gating[0],
             None if self.w_gating_lora is None else (self.w_gating_lora[0][0], self.w_gating_lora[1][0]),
         )
+        if self.cache_gate:
+            from jax.ad_checkpoint import checkpoint_name
+
+            ff_gate = checkpoint_name(ff_gate, "ffn_gate")
         gate_value = nn.gelu(ff_gate)
 
         ff1 = self._dot(
